@@ -1,10 +1,33 @@
 import { PGlite } from '@electric-sql/pglite'
-import { parseFile, type Statement } from './sql.ts'
+import { parseFile, type Node, type Statement } from './sql.ts'
 import { needless, unsupported } from './rules.ts'
 import type { SqlFile } from './types.ts'
 
 export interface LoadError { file: string; line: number; statement: string; message: string }
-export interface World { db: PGlite; kind: 'supabase' | 'amplify'; ids: { owner: string; other: string; admin: string }; errors: LoadError[] }
+export interface Ids { owner: string; other: string; admin: string }
+export interface World {
+  db: PGlite; kind: 'supabase' | 'amplify' | 'postgres'; ids: Ids; errors: LoadError[]
+  /** How a plain Postgres app tells the database who is asking. Other kinds always do it the same way. */
+  app?: AppIdentity
+}
+export interface AppIdentity {
+  /** The database roles a request runs as, without and with a user. Often the same one. */
+  roles: { stranger: string; user: string }
+  /** The role to name in SQL we hand over. Null when the role is one we made up, which exists only in our copy. */
+  realRole: string | null
+  /** Settings to fill in for a person. An empty value means there is no user. */
+  session: (who: 'stranger' | 'owner' | 'other' | 'admin' | 'newcomer') => Record<string, string>
+  /** Columns that identify something other than the user, such as a company, as `table.column`. */
+  groups: Map<string, Ids>
+  /** True when a setting marks admins. */
+  admins: boolean
+  /** Whether an expression in a rule can only mean the person asking, or their group. */
+  isMe: (n: Node) => boolean
+  /** SQL for the person or group a column names, for writing a fix. */
+  asks: (column: string) => string | null
+  /** Functions that only say who is asking, so there is nothing in them to reach. */
+  helpers: Set<string>
+}
 
 const COMMON = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role app_admin nologin;
@@ -60,13 +83,14 @@ const EXTENSIONS: Record<string, () => Promise<unknown>> = {
   fuzzystrmatch: async () => (await import('@electric-sql/pglite/contrib/fuzzystrmatch')).fuzzystrmatch,
   vector: async () => (await import('@electric-sql/pglite/vector')).vector,
 }
-async function boot(sql: string, files: SqlFile[]) {
+export const canInstall = (e: string) => e in EXTENSIONS || e === 'plpgsql'
+export async function boot(sql: string, files: SqlFile[], schema = 'extensions') {
   const all = files.map((f) => f.sql).join('\n')
   // Supabase installs these two in every project, so migrations use them without asking.
   const wanted = Object.keys(EXTENSIONS).filter((e) => new RegExp(`create\\s+extension[^;]*\\b${e}\\b`, 'i').test(all) || (e === 'uuid-ossp' && /uuid_generate_v/i.test(all)) || (e === 'pgcrypto' && /\b(gen_random_bytes|crypt|gen_salt|digest|hmac)\s*\(/i.test(all)))
   const loaded = await Promise.all(wanted.map(async (e) => [e.replace('-', '_'), await EXTENSIONS[e]!()]))
   const db = new PGlite({ extensions: Object.fromEntries(loaded) })
-  await db.exec(sql.replace('-- EXTENSIONS', wanted.map((e) => `create extension "${e}" with schema extensions;`).join(' ')))
+  await db.exec(sql.replace('-- EXTENSIONS', wanted.map((e) => `create extension "${e}" with schema ${schema};`).join(' ')))
   return db
 }
 

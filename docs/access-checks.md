@@ -8,6 +8,7 @@ SameLocks compares an app before and after its move. These checks use the same e
 | **Test a change** | Does this new migration let anyone new in? | `testChange()` |
 | **Come back later** | Did any migration added since the move let anyone in? | `readMove()`, then `testChanges()` |
 | **Check an Amplify project** | Who can get into this Amplify app, even one we never translated? | `checkProject()` |
+| **Check a Postgres app** | Who can get into this app on Neon, RDS or any Postgres server? | `checkPostgres()` |
 
 None has a page yet.
 
@@ -95,6 +96,44 @@ await testChangesInWorker(another, { base: r.project, later }, options)
 - For a public repo, `/api/repo` returns the files as `amplify`, when `migrations/` sits beside `amplify.jsonc`. An Amplify project without migrations gets the error `no_database`.
 - If `errors` is not empty, nothing is called `private`. That includes file names Amplify refuses.
 - It reads the migrations, not the deployed database. A change made by hand on the backend does not show.
+
+## Check any Postgres app
+
+For apps on Neon, RDS or their own server that keep row rules in the database.
+
+```ts
+import { checkPostgresInWorker, testChangesInWorker } from '@samelocks/engine/client'
+const r = await checkPostgresInWorker(worker, files, { connectsAs })   // connectsAs is optional
+if (r.problem) show(r.problem.why)   // nothing was tested, which is not a pass
+r.facts     // who we think is asking, and the role we used. Show it.
+r.warnings  // plain sentences to show above the results
+r.today, r.fixes, r.errors           // as above
+await testChangesInWorker(another, { base: r.project, later }, options)
+```
+
+**Who is asking.** Every app has its own way to say it: a setting such as `app.user_id`, login claims, or a function from the host. We load the app, read its rules back from the database, and follow each setting to the columns it is compared with. Names only break ties. Each setting is then a `user`, a `group` such as a company, a `role`, or `unknown`.
+
+**Which role the app connects as.** Postgres does not apply row rules to the role that owns a table, unless they are forced. So this matters as much as the rules do:
+
+| `facts.roleFrom` | Meaning |
+|---|---|
+| `sql` | The project gives a role access, and we used it |
+| `you` | It came from `connectsAs`: a role's name, or `owner` |
+| `assumed` | The project does not say. We used one that does not own the tables. A table is then `conditional`, not `private`, unless its rules are forced |
+
+Ask the person which it is, and run again with `connectsAs`.
+
+**No user set.** Strangers are tried twice: with the settings never filled in, and with empty ones. Rules such as `app.org_id is null or ...` open up in only one of the two.
+
+**When it cannot check.** `problem.kind` is one of:
+
+| Kind | Meaning |
+|---|---|
+| `no_rules` | No table has row rules, so the app's own code decides |
+| `not_loaded` | The rules are for tables that did not load, often because they are made in another file |
+| `not_postgres` | MySQL or similar, which has no row rules |
+
+Limits: only the `public` schema is attacked, and tables elsewhere are listed in `facts.elsewhere`. Apps where each person has a database login of their own (`current_user`) show as `unknown`. Rules written only in ORM code, not in SQL files, are not seen.
 
 ## When someone gains access
 

@@ -53,6 +53,18 @@ describe('reading a repo', () => {
     expect((await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', [N]: 'not Amplify' })))).amplify).toBeNull()
     expect(await code(fetchRepo('github.com/a/b', serve(tar({ 'amplify.jsonc': '{}', 'src/a.ts': '' }))))).toBe('no_database')
   })
+  it('finds the SQL of any other Postgres app', async () => {
+    const T = 'create table notes (id int);', R = 'alter table notes enable row level security; create policy "a b" on public.notes using (true);', get = (f: Record<string, string>) => fetchRepo('github.com/a/b', serve(tar(f)))
+    const r = await get({ 'db/schema.sql': T, 'db/rls/rules.sql': R, 'db/seeds/big.sql': 'x', 'other/x.sql': T, 'drizzle/1.down.sql': 'x', 'src/a.ts': '' })
+    expect(r).toMatchObject({ root: 'db/', sql: [], moved: null, amplify: null }); expect(r.postgres!.map((f) => f.path).sort()).toEqual(['rls/rules.sql', 'schema.sql']); expect(r.code.map((f) => f.path)).toEqual(['src/a.ts'])
+    expect((await get({ 'prisma/migrations/1_a/migration.sql': T, 'prisma/migrations/2_b/migration.sql': R })).postgres!.map((f) => f.path)).toEqual(['1_a/migration.sql', '2_b/migration.sql'])
+    expect((await get({ 'a/migrations/1.sql': T + R, 'b/schema.sql': T })).root).toBe('a/migrations/')
+    expect((await get({ [M]: 'select 1', 'db/schema.sql': T + R })).postgres).toBeNull()
+    expect(await code(get({ 'db/schema.sql': T }))).toBe('no_rules'); expect(await code(get({ 'db/schema.sql': 'create table `t` (id int auto_increment);' }))).toBe('not_postgres')
+    // A Supabase app belongs in its migrations folder, and that message says how to put it there.
+    expect(await code(get({ 'schema.sql': `${T}${R} alter table notes add u uuid references auth.users(id);` }))).toBe('no_migrations')
+    expect(await code(get({ 'db/schema.sql': T + R, 'db/more.sql': 'x'.repeat(600e3) }))).toBe('too_large'); expect((await get({ 'db/schema.sql': T + R, 'dumps/more.sql': 'x'.repeat(600e3) })).root).toBe('db/')
+  })
   it('is not put off by a large migrations folder that is not ours, but never hides a missing file of ours', async () => {
     const big = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`migrations/${i}.sql`, 'x'.repeat(400e3)]))
     expect((await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', ...big })))).moved).toBeNull()

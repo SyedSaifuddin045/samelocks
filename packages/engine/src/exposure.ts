@@ -69,34 +69,43 @@ export interface Facts {
 const ROLE: Record<Outsider, Role> = { stranger: 'anon', other: 'authenticated' }
 
 const unwrap = (n: Node): Node => (n?.TypeCast ? unwrap(n.TypeCast.arg) : n)
-function isMe(n: Node): boolean {
+const uid = (n: Node): boolean => isMe(n, (f) => !!f?.FuncCall && fnName(f.FuncCall.funcname) === 'auth.uid')
+/** Whether an expression means the person asking, on its own or as `(select ...)`. */
+export function isMe(n: Node, direct: (n: Node) => boolean): boolean {
   n = unwrap(n)
-  if (n?.FuncCall) return fnName(n.FuncCall.funcname) === 'auth.uid'
+  if (direct(n)) return true
   const s = n?.SubLink?.subLinkType === 'EXPR_SUBLINK' ? n.SubLink.subselect?.SelectStmt : null
-  return !!s && !s.fromClause && !s.whereClause && s.targetList?.length === 1 && isMe(s.targetList[0].ResTarget.val)
+  return !!s && !s.fromClause && !s.whereClause && s.targetList?.length === 1 && isMe(s.targetList[0].ResTarget.val, direct)
 }
 /** The columns naming the only people a rule lets in, or null when it can let in others. */
-function ties(n: Node, table: string, people: Set<string>): string[] | null {
-  if (n?.BoolExpr?.boolop === 'AND_EXPR') return n.BoolExpr.args.map((a: Node) => ties(a, table, people)).filter((t: string[] | null) => t).sort((x: string[], y: string[]) => x.length - y.length)[0] ?? null
-  if (n?.BoolExpr?.boolop === 'OR_EXPR') { const all = n.BoolExpr.args.map((a: Node) => ties(a, table, people)); return all.every((t: string[] | null) => t) ? [...new Set<string>(all.flat())] : null }
+function ties(n: Node, table: string, people: Map<string, number>, me: (n: Node) => boolean): string[] | null {
+  if (n?.BoolExpr?.boolop === 'AND_EXPR') return n.BoolExpr.args.map((a: Node) => ties(a, table, people, me)).filter((t: string[] | null) => t).sort((x: string[], y: string[]) => x.length - y.length || Math.max(0, ...x.map((c) => people.get(c)!)) - Math.max(0, ...y.map((c) => people.get(c)!)))[0] ?? null
+  if (n?.BoolExpr?.boolop === 'OR_EXPR') { const all = n.BoolExpr.args.map((a: Node) => ties(a, table, people, me)); return all.every((t: string[] | null) => t) ? [...new Set<string>(all.flat())] : null }
   if (n?.A_Const?.boolval && !n.A_Const.boolval.boolval) return []
   const e = n?.A_Expr
   if (!e || e.kind !== 'AEXPR_OP' || names(e.name).at(-1) !== '=') return null
   const person = (x: Node) => { const f = names(unwrap(x)?.ColumnRef?.fields), c = f.at(-1)!; return people.has(c) && (f.length === 1 || f.at(-2) === table) ? [c] : null }
-  return (isMe(e.lexpr) && person(e.rexpr)) || (isMe(e.rexpr) && person(e.lexpr)) || null
+  return (me(e.lexpr) && person(e.rexpr)) || (me(e.rexpr) && person(e.lexpr)) || null
 }
 
 /** Reads what is in force, asked of the database itself. Call before the attack, which changes the tables. */
-export async function readFacts({ db }: World, userIds: Set<string>): Promise<Facts> {
+export async function readFacts({ db, app }: World, userIds: Set<string>): Promise<Facts> {
   await loadModule()
+  const str = (s: string) => `'${s.replaceAll("'", "''")}'`, names = { anon: str(app?.roles.stranger ?? 'anon'), authenticated: str(app?.roles.user ?? 'authenticated') }
+  /** Called anon and authenticated here, whatever the app calls them. */
+  const roles = `(values ('anon', ${names.anon}), ('authenticated', ${names.authenticated})) r(label, role)`
   const rows = async <T,>(sql: string) => (await db.query<T>(sql)).rows
-  const things = await rows<{ name: string; kind: string; locked: boolean }>(`select relname as name, relkind::text as kind, relrowsecurity as locked from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm')`)
+  const things = await rows<{ name: string; kind: string; locked: boolean }>(`select relname as name, relkind::text as kind,
+    -- Row rules never apply to a role that may skip them, nor to a table's own role unless forced.
+    relrowsecurity and not (select rolbypassrls or rolsuper from pg_roles where rolname = ${names.authenticated}) and (relforcerowsecurity or not pg_has_role(${names.authenticated}, relowner, 'usage')) as locked
+    from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm')`)
   const fns = await rows<{ name: string }>(`select distinct proname as name from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f' and prorettype <> 'trigger'::regtype and prorettype <> 'event_trigger'::regtype and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`)
+  const memberOf = Object.fromEntries(await Promise.all((['anon', 'authenticated'] as const).map(async (r) => [r, new Set((await rows<{ n: string }>(`select rolname as n from pg_roles where pg_has_role(${names[r]}, oid, 'usage')`)).map((x) => x.n))]))) as Record<Role, Set<string>>
   const policies = await rows<Policy>(`select policyname as name, tablename as table, permissive = 'PERMISSIVE' as permissive, roles::text[] as roles, lower(cmd) as cmd, qual, with_check as check from pg_policies where schemaname = 'public'`)
   const columns = new Set((await rows<{ key: string }>(`
-    select r.role || ' ' || p.priv || ' ' || c.relname || '.' || a.attname as key from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped, unnest(array['anon', 'authenticated']) r(role), unnest(array['select', 'insert', 'update']) p(priv)
+    select r.label || ' ' || p.priv || ' ' || c.relname || '.' || a.attname as key from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped, ${roles}, unnest(array['select', 'insert', 'update']) p(priv)
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm') and has_column_privilege(r.role, c.oid, a.attnum, p.priv)
-    union all select r.role || ' delete ' || c.relname || '.*' from pg_class c, unnest(array['anon', 'authenticated']) r(role) where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and has_table_privilege(r.role, c.oid, 'delete')`)).map((r) => r.key))
+    union all select r.label || ' delete ' || c.relname || '.*' from pg_class c, ${roles} where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and has_table_privilege(r.role, c.oid, 'delete')`)).map((r) => r.key))
   const mayUse = new Set([...columns].map((k) => k.slice(0, k.lastIndexOf('.'))))
   const skip = `n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast', 'extensions') and not exists (select 1 from pg_depend d where d.objid = x.oid and d.deptype = 'e')`
   const code = await rows<{ id: string; def: string }>(`
@@ -112,23 +121,25 @@ export async function readFacts({ db }: World, userIds: Set<string>): Promise<Fa
     const text = JSON.stringify([p.roles, p.cmd, p.qual, p.check]), id = `${p.table}: ${p.name}`
     if (!p.permissive) { limits.set(id, text); continue }
     if (!locked.has(p.table)) continue
-    const people = new Set([...userIds].filter((u) => u.startsWith(`${p.table}.`)).map((u) => u.slice(p.table.length + 1)))
+    // A rule that names both the user and their company holds people to the user.
+    const on = (keys: Iterable<string>, rank: number) => [...keys].filter((u) => u.startsWith(`${p.table}.`)).map((u): [string, number] => [u.slice(p.table.length + 1), rank])
+    const people = new Map([...on(app?.groups.keys() ?? [], 1), ...on(userIds, 0)])
     // A missing condition lets everyone through. The exception: updates check new rows with `using` when `with check` is absent.
     let who: string[] | null = (p.cmd === 'insert' ? p.check : p.qual) === null ? null : []
     for (const part of [p.qual, p.check]) if (who && part !== null) {
       const parsed = await parseSnippet(`select ${part}`, 0).catch(() => null)
-      const found = ties(parsed?.[0]?.SelectStmt?.targetList?.[0]?.ResTarget.val, p.table, people)
+      const found = ties(parsed?.[0]?.SelectStmt?.targetList?.[0]?.ResTarget.val, p.table, people, app?.isMe ?? uid)
       who = found && [...new Set([...who, ...found])]
     }
     if (who) {
       for (const column of who) for (const action of ACTIONS) if ((p.cmd === 'all' || p.cmd === action) && mayUse.has(`authenticated ${action} ${p.table}`)) named.push({ rule: p.name, table: p.table, action, column })
       continue
     }
-    for (const person of ['stranger', 'other'] as const) if (p.roles.includes('public') || p.roles.includes(ROLE[person]))
+    for (const person of ['stranger', 'other'] as const) if (p.roles.includes('public') || p.roles.some((r) => memberOf[ROLE[person]].has(r)))
       for (const action of ACTIONS) if ((p.cmd === 'all' || p.cmd === action) && mayUse.has(`${ROLE[person]} ${action} ${p.table}`)) openings.push({ id: `${id} ${text}`, rule: p.name, table: p.table, action, person })
   }
   const kinds: Facts['kinds'] = new Map(things.map((t) => [t.name, t.kind === 'v' || t.kind === 'm' ? 'view' : 'table']))
-  for (const f of fns) if (!kinds.has(f.name)) kinds.set(f.name, 'function')
+  for (const f of fns) if (!kinds.has(f.name) && !app?.helpers.has(f.name)) kinds.set(f.name, 'function')
   return { kinds, locked, openings, named, limits, columns, code: new Map(code.map((c) => [c.id, c.def])), elsewhere: new Map(elsewhere.map((c) => [c.id, c.def])) }
 }
 

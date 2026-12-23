@@ -2,6 +2,7 @@ import { attack, compare } from './attack.ts'
 import { buildCatalog, type Catalog } from './catalog.ts'
 import { expose, readFacts, unsettled, type Exposure, type Facts } from './exposure.ts'
 import { unsupported } from './rules.ts'
+import { openPostgres, type Opened, type PostgresOptions, type Problem } from './postgres.ts'
 import { loadTarget, type LoadError, type World } from './simulate.ts'
 import { parseFile } from './sql.ts'
 import { Tracer } from './trace.ts'
@@ -13,7 +14,11 @@ import { PROMOTIONS, cellKey, type Callable, type Grid, type SqlFile, type Trans
  * as it is, attack it with the change, and report anyone new who gets in.
  */
 export interface ChangeInput {
-  translation: Pick<Translation, 'files' | 'userIds' | 'callables'>; change: string
+  translation: Pick<Translation, 'files' | 'userIds' | 'callables'> & {
+    /** Set by `checkPostgres()` for an app that is not on Amplify. */
+    postgres?: PostgresOptions
+  }
+  change: string
   /** The migration's own path, when it has one. Used in errors. */
   path?: string
 }
@@ -40,12 +45,19 @@ export interface ChangeReport {
   userIds: Translation['userIds']; callables: Callable[]
 }
 
+export const PROBLEMS: Record<Problem, string> = {
+  no_rules: "This database has no row rules, so your app's own code decides who gets in. We test rules inside the database and cannot check that code.",
+  not_loaded: 'The SQL turns row rules on, but for tables that did not load here. They are often made in another file, so add that one too.',
+  not_postgres: 'This SQL is for another kind of database. Only Postgres can keep row rules in the database, so there is nothing here for us to test.',
+}
+export const ASSUMED = 'The SQL does not say which role your app connects as. We tried one that does not own the tables. If your app connects as the role that owns them, row rules do not hold it back unless they are forced.'
+
 /** Statements that would step outside the test, or that Amplify refuses. */
-async function refuse(FILE: string, sql: string, empty: boolean): Promise<LoadError[]> {
+async function refuse(FILE: string, sql: string, empty: boolean, postgres: boolean): Promise<LoadError[]> {
   const stmts = await parseFile({ path: FILE, sql })
   if (!stmts.length && !empty) return [{ file: FILE, line: 1, statement: '', message: 'There is no SQL here to test.' }]
   return stmts.flatMap((s) => {
-    const why = s.kind === 'TransactionStmt' ? 'Amplify already runs each migration as one transaction, and refuses begin and commit.'
+    const why = postgres ? null : s.kind === 'TransactionStmt' ? 'Amplify already runs each migration as one transaction, and refuses begin and commit.'
       : s.kind === 'VariableSetStmt' ? 'Settings such as role and row_security cannot be tested here. Remove this line.' : unsupported(s)
     return why ? [{ file: FILE, line: s.line, statement: s.text.slice(0, 120), message: why }] : []
   })
@@ -82,23 +94,33 @@ export const present = (callables: Callable[], facts: Facts): Callable[] => [
 export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 'after', key: string, cell: Grid[string]) => void): Promise<ChangeReport> {
   const { userIds: knownIds, callables: known } = input.translation, FILE = input.path ?? 'your change'
   const failed = (errors: LoadError[]): ChangeReport => ({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors, userIds: knownIds, callables: known })
-  const refused = await refuse(FILE, input.change, !!input.path)
+  const refused = await refuse(FILE, input.change, !!input.path, !!input.translation.postgres)
   if (refused.length) return failed(refused)
   const files = [...input.translation.files, { path: FILE, sql: input.change }]
   const worlds: World[] = []
   try {
-    const a = await loadTarget(input.translation.files); worlds.push(a)
-    if (a.errors.length) return failed(a.errors)
-    const b = await loadTarget(files); worlds.push(b)
-    if (b.errors.length) return failed(b.errors)
+    const plain = input.translation.postgres
+    let a: World, b: World, was0: Opened | undefined, is0: Opened | undefined
+    if (plain) {
+      was0 = await openPostgres(input.translation.files, plain); worlds.push(a = was0.w)
+      // The same role both times, even if the change adds one that looks more likely.
+      is0 = await openPostgres(files, { connectsAs: was0.w.app?.roles.user === 'samelocks_owner' ? 'owner' : (was0.w.app?.roles.user ?? plain.connectsAs) }); worlds.push(b = is0.w)
+      const mine = b.errors.filter((e) => e.file === FILE)
+      if (mine.length) return failed(mine)
+      if (is0.problem) return failed([{ file: FILE, line: 0, statement: '', message: PROBLEMS[is0.problem] }])
+    } else {
+      a = await loadTarget(input.translation.files); worlds.push(a)
+      if (a.errors.length) return failed(a.errors)
+      b = await loadTarget(files); worlds.push(b)
+      if (b.errors.length) return failed(b.errors)
+    }
     // Each request to Amplify starts a new session, so a setting left behind by a migration must not reach the attack.
     for (const w of worlds) await w.db.exec(`set search_path = "$user", public, extensions; set row_security = on`)
 
-    const cat = await buildCatalog((await Promise.all(files.map(parseFile))).flat())
-    const { userIds: ids, callables } = await understand(input.translation, cat, (f) => f === FILE), statements = await parseFile({ path: FILE, sql: input.change }), userIds = new Set(Object.keys(ids))
+    const { userIds: ids, callables } = is0 ?? await understand(input.translation, await buildCatalog((await Promise.all(files.map(parseFile))).flat()), (f) => f === FILE), statements = await parseFile({ path: FILE, sql: input.change }), userIds = new Set(Object.keys(ids))
     const was = await readFacts(a, userIds), is = await readFacts(b, userIds)
     const now = present(callables, is)
-    const before = await attack(a, userIds, present(input.translation.callables, was), (k, c) => onCell?.('before', k, c))
+    const before = await attack(a, userIds, present(was0?.callables ?? input.translation.callables, was), (k, c) => onCell?.('before', k, c))
     const after = await attack(b, userIds, now, (k, c) => onCell?.('after', k, c))
 
     const thing = (key: string) => key.split('.').slice(0, -2).join('.')
@@ -116,6 +138,9 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
       if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'MergeStmt', 'SelectStmt', 'CallStmt', 'TruncateStmt'].includes(s.kind)) notes.push({ what: `line ${s.line}: changes data`, why: 'We test rules, not your real rows. If this fills in roles, owners or members, check who it gives access to.' })
       if (s.kind === 'DoStmt') notes.push({ what: `line ${s.line}: DO block`, why: 'We tested its result on empty tables. With real rows it may do something else.' })
     }
+    // Part of the app did not load, so nothing here can be called clear.
+    if (b.errors.length) notes.push({ what: 'the project itself', why: `${b.errors.length === 1 ? 'One statement' : `${b.errors.length} statements`} in the project did not run here, so this was tested against only part of it.` })
+    if (is0?.facts.roleFrom === 'assumed') notes.push({ what: 'the role your app connects as', why: ASSUMED })
     const all = Object.values(verdicts)
     const outcome = all.includes('looser') || added.some((e) => ['unlocked', 'promotable'].includes(e.level)) ? 'opens'
       : notes.length || added.some((e) => ['public', 'shared', 'conditional'].includes(e.level)) ? 'review'
@@ -135,7 +160,7 @@ export async function testChanges(base: ChangesInput['base'], later: ChangesInpu
     const report = await testChange({ translation, change: sql, path }, (side, key, cell) => onCell?.(path, side, key, cell))
     out.push({ path, report })
     if (report.outcome === 'failed') break
-    translation = { files: [...translation.files, { path, sql }], userIds: report.userIds, callables: report.callables }
+    translation = { ...translation, files: [...translation.files, { path, sql }], userIds: report.userIds, callables: report.callables }
   }
   return out
 }

@@ -16,6 +16,20 @@ interface Scope { tables: Source[]; fn?: Fn; newRow?: string }
 export interface Cast { value: string; typeAt: number; file: string }
 export interface UidCall { at: number; file: string; wrapped: boolean; inPolicy: boolean }
 
+/** A fixed text or true/false, also when written with a type. */
+export const constant = (n: Node): string | null => (n?.TypeCast ? constant(n.TypeCast.arg) : n?.A_Const?.sval ? (n.A_Const.sval.sval ?? '') : n?.A_Const?.boolval ? String(!!n.A_Const.boolval.boolval) : null)
+export const CLAIMS = 'request.jwt.claims'
+/** Where a call gets its answer from, when that is a setting: `s:` and its name. Or the argument it passes on. */
+export function settingCall(name: string, raw: Node[] = [], args: (string | undefined)[] = [], own = false): string | undefined {
+  if (name === 'current_setting' || name === 'pg_catalog.current_setting') {
+    const key = constant(raw[0])?.toLowerCase()
+    return key && `s:${key.startsWith('request.jwt.claim.') ? `${CLAIMS}>${key.slice(18)}` : key}`
+  }
+  // Written by the host, such as Neon, unless the app has its own.
+  if (!own) { const claim = { 'auth.uid': '>sub', 'auth.user_id': '>sub', 'auth.role': '>role', 'auth.email': '>email', 'auth.jwt': '', 'auth.session': '' }[name]; if (claim !== undefined) return `s:${CLAIMS}${claim}` }
+  if (/^(pg_catalog\.)?(lower|upper|btrim|ltrim|rtrim|trim|string_to_array|unnest)$/.test(name)) return args[0]
+}
+
 /** The end of a statement: the next semicolon outside a string or brackets. */
 function nextSemicolon(code: string, from: number): number {
   for (let i = from; i < code.length; i++) {
@@ -36,7 +50,16 @@ export class Tracer {
   private inPolicy = false
 
   private cat: Catalog
-  constructor(cat: Catalog) { this.cat = cat }
+  /** With `settings`, follows `current_setting()` and login claims too, which is how plain Postgres apps say who is asking. */
+  private settings: boolean
+  /** Every setting seen, as `name` or `name>claim>claim`. Its value is `s:` and this. */
+  found = new Set<string>()
+  /** Fixed values each value is compared with. */
+  private compared: [string, string][] = []
+  constructor(cat: Catalog, settings = false) { this.cat = cat; this.settings = settings }
+  comparedWith = (value: string) => [...new Set(this.compared.filter(([v]) => this.find(v) === this.find(value)).map(([, c]) => c))]
+  same = (a: string, b: string) => this.find(a) === this.find(b)
+  private setting(key: string) { this.found.add(key); return `s:${key}` }
 
   private find(a: string): string {
     let p = this.parent.get(a) ?? a
@@ -195,7 +218,8 @@ export class Tracer {
       case 'FuncCall': {
         const name = fnName(n.funcname)
         const args = (n.args ?? []).map((a: Node) => this.visit(a, scopes))
-        if (name === 'auth.uid') { this.uidCalls.push({ at: n.location, file: this.file, wrapped, inPolicy: this.inPolicy }); return UID }
+        if (this.settings) { const s = settingCall(name, n.args, args, !!findFn(this.cat, name)); if (s) return s.startsWith('s:') ? this.setting(s.slice(2)) : s }
+        else if (name === 'auth.uid') { this.uidCalls.push({ at: n.location, file: this.file, wrapped, inPolicy: this.inPolicy }); return UID }
         const f = findFn(this.cat, name, args.length)
         if (!f) return
         const named = (n.args ?? []).map((x: Node) => x.NamedArgExpr?.name as string | undefined)
@@ -204,6 +228,7 @@ export class Tracer {
       }
       case 'TypeCast': {
         const value = this.visit(n.arg, scopes)
+        if (this.settings) return value
         if (typeName(n.typeName) !== 'uuid') return typeName(n.typeName) === 'text' ? undefined : value
         // A literal, or an array of them, takes its identity from whatever it is compared with.
         const id = value ?? `l:${this.file}:${n.location}`
@@ -213,7 +238,9 @@ export class Tracer {
       case 'A_Expr': {
         const l = this.visit(n.lexpr, scopes), op = names(n.name).at(-1)
         const right = n.rexpr?.List?.items ?? [n.rexpr]
-        for (const r of right) { const v = this.visit(r, scopes); if (['=', '<>', '!='].includes(op!)) this.join(l, v) }
+        for (const r of right) { const v = this.visit(r, scopes); if (['=', '<>', '!='].includes(op!)) this.join(l, v); if (this.settings) for (const [x, c] of [[l, constant(r)], [v, constant(n.lexpr)]] as const) if (x && c !== null) this.compared.push([x, c]) }
+        if (this.settings && n.kind === 'AEXPR_NULLIF') return l
+        if (this.settings && /^->>?$/.test(op!) && l?.startsWith('s:') && constant(n.rexpr)) return this.setting(`${l.slice(2)}>${constant(n.rexpr)}`)
         return
       }
       case 'A_ArrayExpr': { const v = (n.elements ?? []).map((e: Node) => this.visit(e, scopes)); v.forEach((x: string) => this.join(v[0], x)); return v[0] }

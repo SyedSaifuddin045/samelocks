@@ -15,7 +15,8 @@ export { bundleFiles, zip } from './bundle.ts'
 export { testChange, testChanges, type ChangeInput, type ChangesInput, type ChangeNote, type ChangeReport, type ChangeVerdict } from './change.ts'
 export type { Exposure, Level, Today } from './exposure.ts'
 export type { Gained, RuleRef } from './gained.ts'
-export { checkProject, understandProject, type ProjectFix, type ProjectReport } from './project.ts'
+export { checkPostgres, checkProject, understandProject, type PostgresReport, type ProjectFix, type ProjectReport } from './project.ts'
+export type { PostgresFacts, PostgresOptions, Problem, SettingUse } from './postgres.ts'
 export { readMove, saveMove, type Later, type SavedMove } from './moved.ts'
 export { attack, checklist, compare, loadSource, loadTarget, patchCode, translate }
 export type { Checklist, CodeFile, LoadError, Patch }

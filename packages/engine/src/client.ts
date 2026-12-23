@@ -1,6 +1,7 @@
 import type { ChangeInput, ChangeReport, ChangesInput } from './change.ts'
 import type { FullReport, Input, Progress } from './index.ts'
-import type { ProjectReport } from './project.ts'
+import type { PostgresOptions } from './postgres.ts'
+import type { PostgresReport, ProjectReport } from './project.ts'
 import type { Grid, SqlFile } from './types.ts'
 
 interface Options<P> { onProgress?: (p: P) => void; timeoutMs?: number; signal?: AbortSignal }
@@ -36,3 +37,5 @@ export const testChangesInWorker = (worker: Worker, input: ChangesInput, options
 export interface ProjectProgress { stage: 'cell'; key: string; cell: Grid[string] }
 /** Checks any Amplify Gen 3 project from its `migrations/*.sql`, whether or not SameLocks wrote them. */
 export const checkProjectInWorker = (worker: Worker, files: SqlFile[], options: Options<ProjectProgress> = {}) => send<ProjectReport, ProjectProgress>(worker, { project: files }, options)
+/** Checks any Postgres app that keeps its access rules in the database, from its schema or migrations. */
+export const checkPostgresInWorker = (worker: Worker, files: SqlFile[], app: PostgresOptions = {}, options: Options<ProjectProgress> = {}) => send<PostgresReport, ProjectProgress>(worker, { postgres: files, options: app }, options)
