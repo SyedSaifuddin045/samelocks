@@ -81,8 +81,8 @@ RESULT, 1440                                RESULT, 390
 ┌──────────────────────────────────────┐    ┌──────────────────┐
 │ SameLocks     Crewboard   Check another│    │ SameLocks      ≡ │
 ├──────────────── enamel ───────────────┤    ├──── enamel ──────┤
-│ Nobody gained access.                 │    │ Nobody gained    │
-│ 63 permissions compared …             │    │ access.          │
+│ Your locks still match.               │    │ Your locks still │
+│ 51 permissions are the same …         │    │ match.           │
 │ (Stranger) Another user  Owner        │    │ [Stranger][…][…] │
 │ ▛▔▔▚▞▚▞▚▞▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▶ │    │ ▛▚▞▚▞▚▞▔▔▔▔▔▔▶  │
 │      invoices  jobs  clients …        │    │  invoices  jobs  │
@@ -117,7 +117,7 @@ Each cell is a small lock face, split down the keyhole: **left is the original, 
 
 ## 8. Features and where they live
 
-The app covers three moments: before, during and after the move. Items marked † need a change listed in [CODE-CHANGES.md](../CODE-CHANGES.md), which sets the exact data each screen receives.
+The app covers three moments: before, during and after the move. Items marked † were added by [CODE-CHANGES.md](../CODE-CHANGES.md), which sets the exact data each screen receives. They are all built. Read "What ended up different" there before coding.
 
 | Feature in the code | Screen |
 |---|---|
@@ -137,13 +137,17 @@ The app covers three moments: before, during and after the move. Items marked �
 | Live check on AWS (`probeRoutes`): last run, one fresh run every 10 minutes | "Check it on AWS" † |
 | Test a new migration: 5 outcomes, notes, `new` and `removed` | "Try a change" |
 | Coming back later with `samelocks.json` and new migrations † | "After the move" |
+| Any Amplify project (`checkProjectInWorker`) or Postgres app (`checkPostgresInWorker`) | "Who can get in today", the same screen |
 | How the simulation was checked, and its limits | "How we know" |
 
 ## 9. Copy rules
 
 - Use the README's words: *Same, Stricter, Looser, Not tested*; *Carried over, Changed, Needs you, Could not read*.
 - Call the two sides **Original** and **Amplify**.
-- "Nobody gained access" is allowed only when `passed` is true. It never stands alone if something was already open.
+- The headline on a pass is "Your locks still match." Use it only when `passed` is true. It never says "secure" or "safe".
+- If anything is stricter, add "One is tighter." or "Some are tighter." Count tables, views and functions, not permissions.
+- The line below gives the counts and what changed. Say "Nobody gained access and nobody lost it" only when every permission is the same.
+- If something was already open before the move, the line below or the next section says so.
 - Never write "secure", "safe" or "guaranteed". We compare access; we do not certify an app.
 - Say near the result that this ran on simulated copies in the browser, and link to how well that matched real Amplify.
 - A saved result is what the visitor's browser reported. The shared page says so and offers to run it again.
@@ -165,9 +169,15 @@ The app covers three moments: before, during and after the move. Items marked �
 | No table is unlocked | Says so, still lists what is open, and never says "safe" |
 | A new migration lets someone in | Listed first, with the permission and the SQL |
 | No `samelocks.json`, or a file we wrote was changed | What to put back, and where |
+| `samelocks.json` cannot be read | Put back the copy from the download |
+| Testing new migrations | Which one is being tested, how many are left, a Stop button |
+| Amplify project with a refused file name | The file and the reason; nothing is called private |
+| The live check failed and no earlier run finished | Says so, with the countdown and no chart |
+| Rules behind a *Looser* result, with no file name or no rules found | Show the SQL without a file name; with no rules, show only who got in |
 | Repo problems | The message under the field, the text kept, samples still offered |
 | Live check running, cooling down, unavailable, never run | The last run with its date, or a plain "No check has finished yet" |
 | Sharing refused or limit reached | The result stays on screen, with a plain reason |
+| Sharing: before saving | Says that the app's name, its table names and what each lock did are saved, not SQL or code |
 | Shared link not found | A short page with a way to run a check |
 
 ## 11. Motion
@@ -183,6 +193,34 @@ Everything else is a 120 to 180 ms state change. With reduced motion, the finish
 - Visible focus, touch targets of at least 44px, text contrast of at least 4.5, and shapes of at least 3.
 - Progress is announced in batches, not once per cell.
 - Key results also exist as plain HTML text, because a judge's tool may not run the engine.
+
+### Which screen a repo leads to
+
+`/api/repo` can return more than one kind. Check in this order:
+
+| Returned | Go to |
+|---|---|
+| `moved` and Supabase migrations | Ask: what changed since the move, or the original again |
+| `moved` only | "After the move" |
+| Supabase migrations (`sql`) | "Who can get in today", then the comparison |
+| `amplify` or `postgres` | "Who can get in today" |
+
+A repo with both Supabase and Amplify migrations but no `samelocks.json` starts with the Supabase check.
+
+### One screen for every kind of app
+
+"Who can get in today" is **one page and one component**, whatever the app uses. The key, the list, the levels and the fix are always the same. Do not build a page per database, and do not ask people which kind they have: `/api/repo` works it out. Only these parts change:
+
+| Part | Supabase | Amplify | Other Postgres |
+|---|---|---|---|
+| Above the list | Nothing | Nothing | `warnings`, and "Which role does your app connect as?" when `facts.roleFrom` is `assumed` |
+| Where the fix comes from | `proposals[].original` | `fixes[].sql` | `fixes[].sql` |
+| Where to run the fix | In Supabase | As a new migration | On the database, or as a migration |
+| Next step | Move to Amplify | Try a change | Try a change |
+
+- The role question offers `facts.otherRoles`, "The role that owns the tables" (`owner`) and "I don't know". "Check again" runs the check with `connectsAs`.
+- When `problem` is set, show "Nothing was tested". It must not look like a pass.
+- "Try a change" is also one page. Its hint names the kind of SQL to paste.
 
 ## 13. Not in the design
 
