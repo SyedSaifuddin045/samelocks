@@ -64,7 +64,13 @@ On tables with a role or admin column, an ordinary user tries three ways to gain
 
 We read the stored value afterwards, because a trigger may quietly undo the change. A role everyone starts with does not count.
 
-**A move can open this hole.** Supabase creates the profile row at sign-up, so a second one is refused. Amplify has no such trigger, so a new user can add their own row first, with any role the rules allow. SameLocks marks this *Looser* and refuses the download. It does not fix it for you: add a condition on the role to the insert rule, such as `with check (auth.uid() = id and role = 'user')`.
+### Keeping sign-up first
+
+Supabase creates the profile row at sign-up, so a user cannot add a second one. Amplify has no such trigger. Without help, a new user could add their own row first, with any role the rules allow.
+
+The translation prevents this. When the sign-up function fills a table that people can also add rows to, it writes one more rule, `samelocks_after_signup`: nobody gets a row there until `complete_signup()` has run for them. The replacement client runs that step before the app gets its session, so ordinary sign-ups are not affected.
+
+If the sign-up trigger is too unusual to convert, there is no such rule. The permission then shows as *Looser* and the download is refused.
 
 An app that already had a self-promotion hole keeps it after the move, so the verdict is *Same*. Always show `today` beside the verdicts.
 

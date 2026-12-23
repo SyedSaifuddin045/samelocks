@@ -37,6 +37,8 @@ async function signUp(name: string) {
 }
 
 const [owner, other, admin] = [await signUp('owner'), await signUp('other'), await signUp('admin')]
+// They signed up long ago, so the signup step is behind them.
+if (report.translation.signup) for (const p of [owner, other, admin]) await call('POST', '/rest/rpc/complete_signup', { jwt: p.jwt, body: { _meta: DETAILS } })
 const w = { ids: { owner: owner.id, other: other.id, admin: admin.id } }
 const tokens: Record<Person, string | undefined> = { stranger: undefined, owner: owner.jwt, other: other.jwt, admin: admin.jwt }
 const model = await loadTarget(report.translation.files)
@@ -100,7 +102,13 @@ for (const p of ordered) for (const route of powerColumns(p, userIds).length ? P
     reset()
     const me = route === 'self-update' ? other : await signUp('sam')
     const r = route === 'self-update' ? await call('PATCH', `/rest/${p.table}?${(p.pk.length ? p.pk : mine).map((k) => `${k}=eq.${value(plans, userIds, w, p.table, k, 'other')}`).join('&')}`, { jwt: me.jwt, body: { [column]: power } })
-      : route === 'self-insert' ? await call('POST', `/rest/${p.table}`, { jwt: me.jwt, prefer: 'return=minimal', body: { ...rowFor(plans, userIds, { ids: { ...w.ids, owner: me.id } }, p, 'fresh'), [column]: power } })
+      : route === 'self-insert' ? await (async () => {
+        const add = () => call('POST', `/rest/${p.table}`, { jwt: me.jwt, prefer: 'return=minimal', body: { ...rowFor(plans, userIds, { ids: { ...w.ids, owner: me.id } }, p, 'fresh'), [column]: power } })
+        const first = await add()
+        if (first.status < 300 || !report.translation.signup) return first
+        await call('POST', '/rest/rpc/complete_signup', { jwt: me.jwt, body: { _meta: DETAILS } })
+        const then = await add(); return { ...then, status: `${first.status}>${then.status}` }
+      })()
       : report.translation.signup ? await call('POST', '/rest/rpc/complete_signup', { jwt: me.jwt, body: { _meta: { ...DETAILS, role: power, [column]: power } } }) : { status: 0 }
     won += Number(/"n":\s*"?(\d+)/.exec(sql(`select count(*) as n from public."${p.table}" where (${mine.map((m) => `"${m}" = '${me.id}'`).join(' or ')}) and "${column}"::text = '${power}'`))![1]) ? 1 : 0
     seen.push(String(r.status))

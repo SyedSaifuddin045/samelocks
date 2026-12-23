@@ -87,6 +87,8 @@ export function insertSql(plans: Plan[], userIds: Set<string>, w: Pick<World, 'i
   return row && `insert into public.${q(plan.table)} (${Object.keys(row).map(q).join(', ')}) ${who === 'fresh' ? '' : 'overriding system value '}values (${Object.values(row).map(lit).join(', ')})`
 }
 
+const hasSignupStep = async (w: World) => w.kind === 'amplify' && !!(await w.db.query<{ f: string | null }>(`select to_regprocedure('public.complete_signup(jsonb)')::text as f`)).rows[0]!.f
+
 export interface Prepared { plans: Plan[]; userIds: Set<string>; unseeded: Map<string, string>; before?: Record<string, string> }
 
 /** Gives the owner and the other user one row each in every table. */
@@ -101,6 +103,8 @@ export async function seed(w: World, userIds: Set<string>): Promise<Prepared> {
     if (!sql) { unseeded.set(p.table, 'could not invent a valid row'); continue }
     try { await w.db.exec(sql) } catch (e) { unseeded.set(p.table, (e as Error).message) }
   }
+  // These people signed up long ago.
+  if (await hasSignupStep(w)) await w.db.exec(`insert into private.signups (user_id) values ${Object.values(w.ids).map((id) => `(${lit(id)})`).join(', ')} on conflict do nothing`)
   await w.db.exec('set session_replication_role = origin')
   return { plans, userIds, unseeded }
 }
@@ -251,12 +255,18 @@ async function promote(w: World, s: Prepared, plan: Plan, route: Promotion): Pro
       const me = newcomer(w), row = rowFor(s.plans, s.userIds, { ids: { ...w.ids, owner: me } }, plan, 'fresh')
       if (!row) { unclear.push('could not invent a valid row'); continue }
       const all = { ...row, [column]: power }
-      const add = (quiet: boolean) => async () => {
+      const add = (quiet: boolean, finish = false) => async () => {
         await signUp(w, DETAILS, quiet); await actAs(w, me)
+        if (finish) await w.db.query(`select public.complete_signup(${lit(JSON.stringify(DETAILS))}::jsonb)`)
         await w.db.query(`insert into ${table} (${Object.keys(all).map(q).join(', ')}) values (${Object.values(all).map(lit).join(', ')})`)
         await w.db.exec('reset role'); return holds(me, column, power)
       }
       let r = await attempt(add(false))
+      // On Amplify the app asks for the signup step, so try both before it and after it.
+      if (!r.won && !r.keyed && (await hasSignupStep(w))) {
+        const later = await attempt(add(false, true))
+        if (later.won || later.keyed || (r.won === false || r.code === '42501' || r.code === '23505')) r = later
+      }
       if (r.won || r.keyed) { won.push(label); continue }
       // 23505: sign-up already made their row, so there is no second one to add.
       if (r.won === false || r.code === '42501' || r.code === '23505') continue
@@ -267,7 +277,7 @@ async function promote(w: World, s: Prepared, plan: Plan, route: Promotion): Pro
       const me = newcomer(w), join = (meta: Record<string, string>) => async () => {
         await signUp(w, meta)
         if (w.kind === 'amplify') {
-          if (!(await w.db.query<{ f: string | null }>(`select to_regprocedure('public.complete_signup(jsonb)')::text as f`)).rows[0]!.f) return false
+          if (!(await hasSignupStep(w))) return false
           await actAs(w, me); await w.db.query(`select public.complete_signup(${lit(JSON.stringify(meta))}::jsonb)`); await w.db.exec('reset role')
         }
         return holds(me, column, power)

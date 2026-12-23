@@ -132,10 +132,30 @@ describe('making yourself an admin', () => {
     const r = await app(`create table public.profiles (id uuid primary key references auth.users(id), target_role text); alter table public.profiles enable row level security; ${insert}`)
     expect(routes(r, 'source')).toEqual([undefined, undefined, undefined])
   }, 20_000)
-  it('blocks a move that opens the door: Supabase makes the row at sign-up, Amplify waits to be asked', async () => {
-    const r = await app(table() + insert + signup(`'user'`))
-    expect([routes(r, 'source')[1], routes(r, 'target')[1], r.verdicts['profiles.self-insert.other'], r.passed]).toEqual([no, yes, 'looser', false])
-  }, 20_000)
+  describe('Supabase makes the row at sign-up, Amplify waits to be asked', () => {
+    const rule = (r: Report) => r.translation.files.at(-1)!.sql.match(/create policy "samelocks_after_signup" on [^;]*;/g) ?? []
+    it('keeps the old order, so nobody adds their row first', async () => {
+      const r = await app(table() + insert + signup(`'user'`))
+      expect([routes(r, 'source')[1], routes(r, 'target')[1], r.passed]).toEqual([no, no, true]); expect(rule(r)).toHaveLength(1)
+      // The owner may still add a row once signed up, for example after deleting it.
+      expect(r.verdicts['profiles.insert.owner']).toBe('same'); expect(r.target['profiles.insert.owner']!.result).toBe('allow')
+      const undone = await testChange({ translation: r.translation, change: 'drop policy samelocks_after_signup on public.profiles;' })
+      expect([undone.outcome, moved(undone, 'looser')]).toEqual(['opens', ['profiles.self-insert.other']])
+    }, 30_000)
+    it('does not hide a table that stays open after sign-up', async () => {
+      const r = await app(`create table public.profiles (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id), full_name text, role text default 'user'); alter table public.profiles enable row level security; create policy s on public.profiles for select using (auth.uid() = user_id); create policy i on public.profiles for insert with check (auth.uid() = user_id);${signup(`'user'`).replace('(id, full_name', '(user_id, full_name')}`)
+      expect([routes(r, 'source')[1], routes(r, 'target')[1], levels(r).profiles]).toEqual([yes, yes, 'promotable']); expect(rule(r)[0]).toContain('user_id is null or private.signed_up(user_id)')
+    }, 20_000)
+    it('still blocks when the sign-up trigger could not be converted', async () => {
+      const r = await app(table() + insert + signup(`'user'`).replace(`new.raw_user_meta_data->>'full_name'`, 'new.phone'))
+      expect([r.translation.signup, r.verdicts['profiles.self-insert.other'], r.passed]).toEqual([null, 'looser', false])
+    }, 20_000)
+    it('covers a table that was open and got an owner rule', async () => {
+      const sql = `create table public.profiles (id uuid primary key references auth.users(id), full_name text, role text default 'user');${signup(`'user'`)}`
+      expect(rule(await check([{ path: '1.sql', sql }], { acceptOwnerPolicies: ['profiles'] }))).toHaveLength(1)
+    }, 20_000)
+    it('adds nothing where people cannot add rows', () => { for (const n of Object.keys(apps)) expect(rule(apps[n]!)).toEqual([]) })
+  })
   it('catches a change that adds an admin flag people can set themselves', async () => {
     const add = 'alter table public.profiles add column is_admin boolean not null default false;'
     const r = await change('crewboard', add); expect([r.outcome, moved(r, 'looser')]).toEqual(['opens', ['profiles.self-update.other']])

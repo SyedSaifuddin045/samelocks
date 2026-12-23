@@ -42,6 +42,26 @@ language plpgsql security definer set search_path = public as $samelocks$${inner
 grant execute on function public.complete_signup(jsonb) to authenticated;`
 }
 
+/** The tables a signup function fills, each with the column that names the new user. */
+function filledAtSignup(f: Fn, userIds: Translation['userIds'], pkOf: (table: string) => string[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const [, table, list] of f.body.replace(/--[^\n]*/g, '').matchAll(/\binsert\s+into\s+(?:"?public"?\s*\.\s*)?"?(\w+)"?\s*(?:as\s+\w+\s*)?\(([^)]*)\)/gi)) {
+    const people = list!.split(',').map((c) => c.trim().replaceAll('"', '')).filter((c) => userIds[`${table}.${c}`])
+    const column = people.find((c) => pkOf(table!).includes(c)) ?? people[0]
+    if (column) out.set(table!, column)
+  }
+  return out
+}
+/**
+ * Supabase fills these tables before anyone can act. On Amplify a new user could
+ * get there first and add their own row, with any role the rules allow. So nobody
+ * gets a row until they have finished signing up, which restores the old order.
+ */
+const SIGNED_UP = `create function private.signed_up(_user_id text) returns boolean
+language sql stable security definer set search_path = '' as $samelocks$ select exists (select 1 from private.signups where user_id = _user_id) $samelocks$;
+grant usage on schema private to anon, authenticated;
+grant execute on function private.signed_up(text) to anon, authenticated;`
+
 export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: string[]; source?: World } = {}): Promise<Translation> {
   files = [...files].sort((a, b) => (a.path < b.path ? -1 : 1))
   const stmts = (await Promise.all(files.map(parseFile))).flat()
@@ -74,7 +94,7 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
   const authTriggers = cat.triggers.filter((t) => t.table === 'auth.users')
   const signupFns = new Set(authTriggers.map((t) => t.fn).filter((f) => !cat.triggers.some((t) => t.fn === f && t.table !== 'auth.users')))
   let signupDone = authTriggers.some((t) => { const f = findFn(cat, t.fn); return !!f && !!signupFunction(f) })
-  let signupAdded = false
+  let signupAdded = false, filled = new Map<string, string>()
   for (const s of stmts) {
     const why = unsupported(s)
     if (why) { remove(s, why.split('.')[0]!); note(s, s.kind === 'Unreadable' ? 'could-not-read' : 'needs-you', describe(s), why); continue }
@@ -97,7 +117,7 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     if (trigger) {
       remove(s, "Amplify does not allow triggers on auth.\"user\"")
       const f = findFn(cat, trigger.fn), replacement = f && !signupAdded ? signupFunction(f) : null
-      if (replacement) { appendix.push(replacement); signupAdded = true; note(s, 'changed', `signup trigger ${trigger.name}`, 'Now runs as complete_signup(). Call it once after sign-up.') }
+      if (replacement) { appendix.push(replacement); signupAdded = true; filled = filledAtSignup(f!, userIds, (t) => cat.tables.get(t)?.pk ?? []); note(s, 'changed', `signup trigger ${trigger.name}`, 'Now runs as complete_signup(). Call it once after sign-up.') }
       else note(s, 'needs-you', `signup trigger ${trigger.name}`, 'Amplify does not allow triggers on its users table, and this one is too unusual to convert. Run its work after first sign-in.')
       continue
     }
@@ -165,6 +185,13 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
       note({ file: t.stmt.file, line: t.stmt.line }, accept.has(t.name) && column ? 'changed' : 'needs-you', `access to ${t.name}`, column ? 'This table was open to everyone. Accept the suggested owner-only rule, or write your own.' : 'This table was open to everyone and has no single owner column. Decide who should see it.')
     }
     if ([...t.columns.values()].some((c) => c.serial) && lines.length > 2) lines.push('grant usage on all sequences in schema public to anon, authenticated;')
+    const column = filled.get(t.name)
+    if (column && lines.some((l) => /^grant [^;]*\binsert\b/m.test(l))) {
+      if (!appendix.includes(SIGNED_UP)) appendix.push(SIGNED_UP)
+      const named = `private.signed_up(${ident(column)})`
+      lines.push(`create policy "samelocks_after_signup" on ${qualified(t.name)} as restrictive for insert to anon, authenticated\n  with check (${t.pk.includes(column) ? named : `${ident(column)} is null or ${named}`});`)
+      note({ file: t.stmt.file, line: t.stmt.line }, 'changed', `adding rows to ${t.name}`, 'Supabase filled this table at sign-up, before anyone could act. A new rule keeps that order: no row for a user until complete_signup() has run for them.')
+    }
     appendix.push(lines.join('\n'))
   }
   // Postgres lets everyone run a new function; Amplify does not. That includes helpers in the project's own schemas.

@@ -26,8 +26,23 @@ A test app with five role tables, some safe and some not, and the team roles sam
 | Team roles | 83 of 83 |
 
 - All three attempts matched on every role table, including a trigger that quietly undoes the change.
-- **The move itself can open a hole.** On Amplify, a new user added their own profile with `role: admin` and got `201 Created`. On our Supabase simulation the same attempt is refused, because the row already exists. SameLocks marks it *Looser* and refuses the download.
+- **The move itself could open a hole.** On Amplify, a new user added their own profile with `role: admin` and got `201 Created`. On our Supabase simulation the same attempt is refused, because the row already exists. SameLocks marked it *Looser*.
 - 30 of the 32 public repos below could be read again. Three were flagged. We read their rules by hand: two were real holes, and one was a false alarm, a job title stored in `target_role`. That name no longer counts.
+
+### The fix
+
+The translation now adds a rule that keeps sign-up first ([how it works](../access-checks.md#keeping-sign-up-first)). We moved a harder version of the role test app to a new local backend.
+
+| Check | Result |
+|---|---|
+| Permissions matching | 114 of 114, none looser |
+| New user adds an admin profile before sign-up finishes | Refused |
+| The same after sign-up finishes | Refused |
+| A role table that was already open in the original | Still reported as open |
+
+For this run, a scratch copy of `live.mts` set up rows with `psql` instead of the AWS command line, for speed. The attacks were still real requests.
+
+An honest app still works. In a real browser, the replacement client signed up, found its profile, saved a change to it with `upsert`, signed out and signed in again. Adding a second row as admin was refused. The three samples do not need the new rule, so their migrations are unchanged.
 
 ## In a browser
 
@@ -48,7 +63,7 @@ Across the 30: 323 tables, views and functions, of which 127 were *unknown*. We 
 
 ## Do the tests notice mistakes?
 
-62 new tests. We broke the code on purpose in several ways, in scratch copies. Two breaks went unnoticed at first. One of them led us to a design flaw with tables that name two people, now fixed. Both are now caught. Four breaks to the self-promotion check were all caught.
+67 new tests. We broke the code on purpose in several ways, in scratch copies. Two breaks went unnoticed at first. One of them led us to a design flaw with tables that name two people, now fixed. Both are now caught. Seven breaks to the self-promotion check and its fix were all caught.
 
 ## Not covered
 
