@@ -1,0 +1,41 @@
+import Link from 'next/link'
+import recorded from '@/data/recorded.json'
+import { Actions, LinkButton } from '@/components/Button'
+import { CodeBlock } from '@/components/CodeBlock'
+import { Keys } from '@/components/KeyPair'
+import { LockCutaway } from '@/components/LockCutaway'
+import { RepoForm } from '@/components/RepoForm'
+import { Samples } from '@/components/Samples'
+import { Band, BandHead, Section } from '@/components/Section'
+import { Shell } from '@/components/Shell'
+import { fromGrids } from '@/lib/model'
+import { TABLE_ACTS, VERB, type Half } from '@/lib/words'
+import type { Grid, Verdict } from '@samelocks/engine/types'
+
+// The keys on this page come from a real run, recorded by scripts/record.mts.
+const model = fromGrids(recorded.report.source as Grid, recorded.report.target as Grid, recorded.report.verdicts as Record<string, Verdict>)
+const invoices = model.things.find((t) => t.name === 'invoices')!.cells.stranger!, halves = (side: 'before' | 'after'): Half[] => TABLE_ACTS.map((a) => invoices[a]![side]), labels = TABLE_ACTS.map((a) => VERB[a])
+const READ = 'create table public.invoices (\n  id uuid primary key default gen_random_uuid(),\n  user_id uuid not null,', NOW = '  user_id text not null,\n…\nalter table public.invoices enable row level security;', at = NOW.indexOf('text'), to = NOW.indexOf('alter')
+
+export default function Home() {
+  return <Shell home nav={<><Link href="/#own">Check your app</Link><Link className="xs" href="/how-we-know">How we know</Link></>}>
+    <Band labelledBy="say">
+      <BandHead kind="wide" title="You moved your app to AWS. Do the locks still work?"><p>See who can get into your app today. Then move it to Amplify, and find out if anyone new gets in.</p></BandHead>
+      <figure className="hero"><Keys model={model} person="stranger" settled />
+        <figcaption><p><strong>These are a stranger’s keys to Crewboard, a sample app.</strong> Each cut opens a lock. In the original, a stranger could read, add, change and delete invoices. On Amplify, those four no longer open.</p><Actions><LinkButton href="/check?sample=crewboard">Check Crewboard</LinkButton><p className="small">Runs in this tab. No login, no AWS account.</p></Actions></figcaption></figure>
+    </Band>
+    <section className="sec wrap halves" id="own"><div><h2>Try a sample, or your own app</h2><p className="soft gap-s">The samples always work. Your own app gets the same check, and we say plainly what we could not test.</p><div className="push"><RepoForm /></div></div><Samples /></section>
+    <Section title="Check it at three moments" intro="You do not have to move to use the first one."><ol className="moments">
+      <li><h3>Before the move</h3><p>What can strangers read or change in your app right now?</p><Link href="/check?sample=crewboard&view=today">See who can get in today</Link></li>
+      <li><h3>During the move</h3><p>Does the Amplify version let in anyone the original kept out?</p><Link href="/check?sample=crewboard">Move it and compare</Link></li>
+      <li><h3>After the move</h3><p>Does your new migration open something by accident?</p><Link href="/change">Check what changed</Link></li></ol></Section>
+    <Section title="How one table goes through it" intro={<>Crewboard’s <code>invoices</code> table, from start to finish.</>}><ol className="story">
+      <li><div><h3>Read</h3><p>We find every table, rule, login and backend feature in the code. Nobody turned on row rules for this one.</p></div><CodeBlock label="The original table">{READ}</CodeBlock></li>
+      <li><div><h3>Translate</h3><p>User IDs are text on Amplify, so the column changes. The table ships locked.</p></div><CodeBlock label="The table on Amplify" marks={[[at, at + 4], [to, NOW.length]]}>{NOW}</CodeBlock></li>
+      <li><div><h3>Attack</h3><p>We try to read, add, change and delete a row as a stranger, another user and the owner, on both versions.</p></div><div className="big"><LockCutaway halves={halves('before')} labels={labels} /><p><strong>The original opens.</strong><br />The stranger’s key has a cut for each action, so every pin drops to the line.</p></div></li>
+      <li><div><h3>Compare</h3><p>The same attempt on Amplify is refused. Access was lost, not gained, so it does not block the download.</p></div><div className="big"><LockCutaway halves={halves('after')} labels={labels} /><p><strong>Amplify stays shut.</strong><br />No cuts, so the pins block the lock. We call this stricter.</p></div></li></ol></Section>
+    <section className="sec wrap halves"><div className="stack-s"><h2>Does the browser copy match real Amplify?</h2><p className="soft">So far, yes. We ran the same attacks on the real thing and compared.</p><p><Link href="/how-we-know">How we know</Link></p></div>
+      <div className="rows"><p><strong className="block">182 of 182 permissions matched</strong>Amplify’s local backend, across three samples.</p><p><strong className="block">63 of 63 matched on real AWS</strong>Crewboard, deployed on Amplify.</p></div></section>
+    <section className="sec wrap halves"><div><h2>What it does not do</h2></div><ul className="rows"><li>Move existing data or users.</li><li>Convert file storage, live updates, scheduled jobs or Edge Functions. It lists each one with a next step.</li><li>Read private repos.</li><li>Check MySQL or MariaDB. They have no row rules to test.</li><li>Move apps that are not Supabase and React. It can still show who gets in today.</li><li>Click through your pages.</li></ul></section>
+  </Shell>
+}

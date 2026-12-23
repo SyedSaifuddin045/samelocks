@@ -1,0 +1,72 @@
+/* Every colour, type size, space, radius and duration on the site is set here. Nothing else may set its own. */
+:root {
+  /* Colour carries meaning. Brass means "this opens". Red means looser, and nothing else. There is no green. */
+  --nickel: #dfe6e4;
+  --sheet: #f6f9f8;
+  --ink: #10292d;
+  --enamel: #0e4247;
+  --brass-bright: #edbb45;
+  --brass-deep: #a87400;
+  --stop: #be1e1e;
+  --violet: #4a3f9f;
+  --slate: #4c6265;
+  --rule: #b9c6c4;
+  --white: #fff;
+  --ring: #c9d6d4;
+  --waiting: #9db0ae;
+  --waiting-soft: #c3cfcd;
+  --sheet-dim: color-mix(in srgb, var(--sheet) 55%, transparent);
+  --veil: rgb(16 41 45 / 0.55);
+  --lift: 0 0 60px rgb(16 41 45 / 0.35);
+
+  /* Type */
+  --statement: var(--font-statement), var(--font-ui), sans-serif;
+  --ui: var(--font-ui), system-ui, sans-serif;
+  --mono: var(--font-mono), ui-monospace, monospace;
+  --size-statement: clamp(34px, 5.2vw, 68px);
+  --size-statement-m: clamp(34px, 4.4vw, 56px);
+  --size-statement-s: clamp(34px, 4vw, 52px);
+  --size-30: 30px;
+  --size-22: 22px;
+  --size-20: 20px;
+  --size-18: 18px;
+  --size-16: 16px;
+  --size-15: 15px;
+  --size-14: 14px;
+  --size-13: 13px;
+  /* Inside drawings, in the drawing's own units */
+  --size-key-name: 17px;
+  --size-key-name-s: 13px;
+  --size-key-label: 13.5px;
+  --size-key-label-s: 11px;
+  --size-key-tag: 15px;
+  --size-lock-name: 14px;
+  --size-lock-name-one: 21px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 40px;
+  --s-7: 64px;
+  --s-8: 96px;
+  --gutter: 24px;
+  --section: 80px;
+  --page: 1248px;
+
+  /* Shape and time */
+  --radius-s: 4px;
+  --radius: 6px;
+  --radius-l: 10px;
+  --quick: 140ms;
+  --slow: 320ms;
+  --ease: cubic-bezier(0.3, 0, 0.1, 1);
+}
+@media (max-width: 1000px) {
+  :root { --section: 46px; }
+}
+@media (max-width: 760px) {
+  :root { --gutter: 16px; --section: 48px; --size-30: 26px; }
+}

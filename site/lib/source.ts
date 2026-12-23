@@ -1,0 +1,49 @@
+import { readAddress } from './address.ts'
+
+export const SAMPLES = ['crewboard', 'team-roles', 'chat'] as const
+export type SampleName = (typeof SAMPLES)[number]
+export type Source = { kind: 'sample'; name: SampleName } | { kind: 'repo'; address: string }
+export interface Options {
+  /** Tables whose suggested owner-only rule was accepted. */
+  accept: string[]
+  /** The role another Postgres app connects as. */
+  as: string | null
+  /** Check the original again, though the app has already been moved. */
+  original: boolean
+}
+export type View = 'compare' | 'today' | 'result'
+export interface Place { source: Source; options: Options; view: View; trying: boolean }
+
+export const TITLE: Record<SampleName, string> = { crewboard: 'Crewboard', 'team-roles': 'Team roles', chat: 'Chat' }
+export const titleOf = (s: Source) => (s.kind === 'sample' ? TITLE[s.name] : s.address.replace(/^github\.com\//, '').replace(/\/tree\/.*/, ''))
+export const NO_OPTIONS: Options = { accept: [], as: null, original: false }
+const safe = (s: string) => /^[^\s<>`]{1,150}$/.test(s)
+
+/** The address bar holds everything needed to run a check again, so a refresh or a shared link works. */
+export function readPlace(params: { has(name: string): boolean; get(name: string): string | null; getAll(name: string): string[] }): Place | null {
+  const sample = params.get('sample'), repo = params.get('repo'), view = params.get('view')
+  let source: Source
+  if (sample !== null && (SAMPLES as readonly string[]).includes(sample)) source = { kind: 'sample', name: sample as SampleName }
+  else {
+    const read = repo ? readAddress(repo) : null
+    if (!read || !('repo' in read)) return null
+    source = { kind: 'repo', address: read.address }
+  }
+  const as = params.get('as')
+  return {
+    source, view: view === 'today' || view === 'result' ? view : 'compare', trying: params.has('try'),
+    options: { accept: [...new Set(params.getAll('accept').filter(safe))].sort(), as: as && safe(as) ? as : null, original: params.has('original') },
+  }
+}
+export function query({ source, options = NO_OPTIONS, view = 'compare', trying = false }: { source: Source; options?: Options; view?: View; trying?: boolean }): string {
+  const q = new URLSearchParams(source.kind === 'sample' ? { sample: source.name } : { repo: source.address.replace(/^github\.com\//, '') })
+  for (const t of options.accept) q.append('accept', t)
+  if (options.as) q.set('as', options.as)
+  if (options.original) q.set('original', '1')
+  if (view !== 'compare') q.set('view', view)
+  if (trying) q.set('try', '1')
+  return q.toString().replaceAll('%2F', '/')
+}
+export const checkUrl = (p: Parameters<typeof query>[0]) => `/check?${query(p)}`
+export const changeUrl = (p: Parameters<typeof query>[0]) => `/change?${query(p)}`
+export const keyOf = (source: Source, options: Options) => query({ source, options })

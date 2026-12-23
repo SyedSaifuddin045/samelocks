@@ -1,0 +1,25 @@
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+
+export const REPO_URL = 'https://github.com/SyedSaifuddin045/samelocks'
+
+export const Mark = () => <svg viewBox="0 0 28 26" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M13 0A13 13 0 0 0 13 26V20H8.8L10.1 13.9A4.6 4.6 0 0 1 13 6ZM15 0A13 13 0 0 1 15 26V20H19.2L17.9 13.9A4.6 4.6 0 0 0 15 6Z" /></svg>
+/** The hatching that every drawing uses for "not tested". */
+export const Hatch = () => <svg width="0" height="0" className="defs" aria-hidden="true"><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect className="hatch-back" width="6" height="6" /><path className="hatch-line" d="M1 0V6" /></pattern></svg>
+
+/** The frame around every page. */
+export function Shell({ here, nav, children, home = false }: { here?: string; nav?: ReactNode; children: ReactNode; home?: boolean }) {
+  return <div className={`shell ${home ? 'home' : ''}`}>
+    <a className="skip" href="#main">Skip to the content</a>
+    <header className="wrap top">
+      <Link className="mark" href="/"><Mark />SameLocks</Link>
+      {here && <span className="here">{here}</span>}
+      <nav aria-label="Main">{nav ?? <Link href="/#own">Check another<span className="xs">&nbsp;app</span></Link>}</nav>
+    </header>
+    <main id="main" tabIndex={-1}>{children}</main>
+    <footer className="foot"><div className="wrap">
+      <p>Tested on simulated copies in your browser. <Link href="/how-we-know">How we know</Link></p>
+      <p><a href={REPO_URL} target="_blank" rel="noreferrer">Source code</a>, Apache-2.0. Not affiliated with AWS, Supabase, Lovable, Bolt or Replit.</p>
+    </div></footer>
+  </div>
+}

@@ -1,0 +1,46 @@
+import path from 'node:path'
+import type { NextConfig } from 'next'
+
+const dev = process.env.NODE_ENV === 'development'
+
+/**
+ * Nothing on the site comes from another host, and nothing is sent to one.
+ * WebAssembly runs the databases. Next.js writes small inline scripts into
+ * static pages, which is why inline scripts are allowed. Eval is not.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  `connect-src 'self'${dev ? ' ws:' : ''}`,
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
+
+const config: NextConfig = {
+  // The engine and the server are TypeScript source in this repo.
+  transpilePackages: ['@samelocks/engine', '@samelocks/server'],
+  turbopack: { root: path.join(import.meta.dirname, '..') },
+  outputFileTracingRoot: path.join(import.meta.dirname, '..'),
+  poweredByHeader: false,
+  // `page.dev.tsx` is a page only while developing. The parts page uses it.
+  pageExtensions: dev ? ['dev.tsx', 'tsx', 'ts'] : ['tsx', 'ts'],
+  headers: async () => [{
+    source: '/:path*',
+    headers: [
+      { key: 'Content-Security-Policy', value: csp },
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), microphone=(), payment=(), usb=()' },
+    ],
+  }],
+}
+export default config

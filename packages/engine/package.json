@@ -9,7 +9,8 @@
     "./client": "./src/client.ts",
     "./worker": "./src/worker.ts",
     "./attack": "./src/attack.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./bundle": "./src/bundle.ts"
   },
   "scripts": {
     "template": "node scripts-template.mjs",
