@@ -8,7 +8,7 @@ import type { Finding, OwnerPolicyProposal, SqlFile, Status, Translation } from 
 
 interface Edit { file: string; start: number; end: number; text: string }
 
-const USER_ID_NAMES = /^(?:p_|_|v_|target_|current_)?(user_id|userid|uid|user_uuid|owner_id|owner|author_id|created_by|profile_id|member_id)$/
+export const USER_ID_NAMES = /^(?:p_|_|v_|target_|current_)?(user_id|userid|uid|user_uuid|owner_id|owner|author_id|created_by|profile_id|member_id)$/
 const USER_COLUMNS_GONE = /\b(raw_user_meta_data|raw_app_meta_data|email_confirmed_at|confirmed_at|last_sign_in_at|encrypted_password|phone|is_anonymous|banned_until)\b|\bu(sers)?\.created_at\b/i
 const ident = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`)
 const qualified = (t: string) => (t.includes('.') ? t.split('.').map(ident).join('.') : `public.${ident(t)}`)

@@ -1,0 +1,138 @@
+import { attack, compare } from './attack.ts'
+import { buildCatalog, type Catalog } from './catalog.ts'
+import { expose, readFacts, unsettled, type Exposure, type Facts } from './exposure.ts'
+import { unsupported } from './rules.ts'
+import { loadTarget, type LoadError, type World } from './simulate.ts'
+import { parseFile } from './sql.ts'
+import { Tracer } from './trace.ts'
+import { USER_ID_NAMES } from './translate.ts'
+import { cellKey, type Callable, type Grid, type Translation, type Verdict } from './types.ts'
+
+/**
+ * Tests one new migration for an app SameLocks has already translated: attack it
+ * as it is, attack it with the change, and report anyone new who gets in.
+ */
+export interface ChangeInput { translation: Pick<Translation, 'files' | 'userIds' | 'callables'>; change: string }
+/** `new` and `removed` have nothing to compare with. */
+export type ChangeVerdict = Verdict | 'new' | 'removed'
+export interface ChangeNote { what: string; why: string }
+export interface ChangeReport {
+  /**
+   * opens: someone gets in who could not before, or a new table has no row rules.
+   * review: nobody new got in with our rows, but something needs a person to look.
+   * untested: part of it could not be tested. failed: it did not run, so nothing was compared.
+   * clear: everything was tested and nobody new got in.
+   */
+  outcome: 'opens' | 'review' | 'untested' | 'failed' | 'clear'
+  before: Grid; after: Grid
+  verdicts: Record<string, ChangeVerdict>
+  /** Tables, views and functions the change adds, and who can get into them. */
+  added: Exposure[]
+  notes: ChangeNote[]
+  errors: LoadError[]
+}
+const FILE = 'your change'
+
+/** Statements that would step outside the test, or that Amplify refuses. */
+async function refuse(sql: string): Promise<LoadError[]> {
+  const stmts = await parseFile({ path: FILE, sql })
+  if (!stmts.length) return [{ file: FILE, line: 1, statement: '', message: 'There is no SQL here to test.' }]
+  return stmts.flatMap((s) => {
+    const why = s.kind === 'TransactionStmt' ? 'Amplify already runs each migration as one transaction, and refuses begin and commit.'
+      : s.kind === 'VariableSetStmt' ? 'Settings such as role and row_security cannot be tested here. Remove this line.' : unsupported(s)
+    return why ? [{ file: FILE, line: s.line, statement: s.text.slice(0, 120), message: why }] : []
+  })
+}
+
+/** Finds user IDs and functions again, now including the ones the change adds. */
+async function understand({ translation, change }: ChangeInput, cat: Catalog) {
+  const known = new Set(Object.keys(translation.userIds)), tracer = new Tracer(cat)
+  for (const key of known) { const dot = key.lastIndexOf('.'); tracer.markColumn(key.slice(0, dot), key.slice(dot + 1)) }
+  await tracer.run()
+  const userIds = new Set(known), addedColumns: string[] = []
+  for (const t of cat.tables.values()) for (const c of t.columns.values()) {
+    const key = `${t.name}.${c.name}`
+    if (c.file === FILE) addedColumns.push(key)
+    if (tracer.isUserColumn(t.name, c.name)) userIds.add(key)
+    else if (c.file === FILE && c.type === 'text' && USER_ID_NAMES.test(c.name) && !cat.fks.some((f) => f.table === t.name && f.column === c.name)) { userIds.add(key); tracer.markColumn(t.name, c.name) }
+  }
+  const mine = [...cat.functions.values()].filter((f) => f.stmt.file === FILE && f.returns !== 'trigger' && !f.name.includes('.'))
+  const fresh = mine.map((f): Callable => ({ name: f.name, args: f.args.map((a, i) => ({ name: a.name, column: tracer.columnFor(`a:${f.key}.${i}`), userId: tracer.isUserId(`a:${f.key}.${i}`) || (a.type === 'text' && USER_ID_NAMES.test(a.name)) })) }))
+  const callables = [...translation.callables.filter((c) => !fresh.some((f) => f.name === c.name)), ...fresh.filter((f, i) => fresh.findIndex((x) => x.name === f.name) === i)]
+  return { userIds, callables, statements: await parseFile({ path: FILE, sql: change }) }
+}
+
+const present = (callables: Callable[], facts: Facts, extra: string[] = []) => [...callables, ...extra.map((name) => ({ name, args: [] }))].filter((c) => facts.kinds.get(c.name) === 'function')
+
+export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 'after', key: string, cell: Grid[string]) => void): Promise<ChangeReport> {
+  const failed = (errors: LoadError[]): ChangeReport => ({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors })
+  const refused = await refuse(input.change)
+  if (refused.length) return failed(refused)
+  const files = [...input.translation.files, { path: FILE, sql: input.change }]
+  const worlds: World[] = []
+  try {
+    const a = await loadTarget(input.translation.files); worlds.push(a)
+    if (a.errors.length) return failed(a.errors)
+    const b = await loadTarget(files); worlds.push(b)
+    if (b.errors.length) return failed(b.errors)
+    // Each request to Amplify starts a new session, so a setting left behind by a migration must not reach the attack.
+    for (const w of worlds) await w.db.exec(`set search_path = "$user", public, extensions; set row_security = on`)
+
+    const cat = await buildCatalog((await Promise.all(files.map(parseFile))).flat())
+    const { userIds, callables, statements } = await understand(input, cat)
+    const was = await readFacts(a, userIds), is = await readFacts(b, userIds)
+    // A function made inside a DO block is not in the text we read, but it is in the database.
+    const hidden = [...is.kinds].filter(([n, k]) => k === 'function' && !was.kinds.has(n) && !callables.some((c) => c.name === n)).map(([n]) => n)
+    const now = present(callables, is, hidden)
+    const before = await attack(a, userIds, present(input.translation.callables, was), (k, c) => onCell?.('before', k, c))
+    const after = await attack(b, userIds, now, (k, c) => onCell?.('after', k, c))
+
+    const thing = (key: string) => key.split('.').slice(0, -2).join('.')
+    const verdicts = Object.fromEntries(Object.entries(compare(before, after)).map(([k, v]): [string, ChangeVerdict] => {
+      const [w, n] = [was.kinds.get(thing(k)), is.kinds.get(thing(k))]
+      return [k, !n ? 'removed' : !w || w !== n ? 'new' : v]
+    }))
+    const added = expose(is, after, now, true, new Set([...is.kinds].filter(([n, k]) => was.kinds.get(n) !== k).map(([n]) => n)))
+    const notes = explain(was, is, after, verdicts)
+    for (const s of statements) {
+      if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'MergeStmt', 'SelectStmt', 'CallStmt', 'TruncateStmt'].includes(s.kind)) notes.push({ what: `line ${s.line}: changes data`, why: 'We test rules, not your real rows. If this fills in roles, owners or members, check who it gives access to.' })
+      if (s.kind === 'DoStmt') notes.push({ what: `line ${s.line}: DO block`, why: 'We tested its result on empty tables. With real rows it may do something else.' })
+    }
+    const all = Object.values(verdicts)
+    const outcome = all.includes('looser') || added.some((e) => e.level === 'unlocked') ? 'opens'
+      : notes.length || added.some((e) => ['public', 'shared', 'conditional'].includes(e.level)) ? 'review'
+      : all.includes('untested') || !all.length || added.some((e) => e.level === 'unknown') ? 'untested' : 'clear'
+    return { outcome, before, after, verdicts, added, notes, errors: [] }
+  } finally { await Promise.all(worlds.map((w) => w.db.close())) }
+}
+
+/** What changed that the fixed test rows cannot settle. */
+function explain(was: Facts, is: Facts, after: Grid, verdicts: Record<string, ChangeVerdict>): ChangeNote[] {
+  const notes: ChangeNote[] = [], changed = (a: Map<string, string>, b: Map<string, string>) => [...a].filter(([k, v]) => b.get(k) !== v).map(([k]) => k)
+  const id = (o: Facts['openings'][number]) => `${o.id} ${o.action} ${o.person}`, old = new Set(was.openings.map(id))
+  const byRule = new Map<string, Set<string>>()
+  for (const o of unsettled(is.openings, after)) if (!old.has(id(o)) && was.kinds.has(o.table)) { const k = `rule "${o.rule}" on ${o.table}`; byRule.set(k, (byRule.get(k) ?? new Set()).add(o.person === 'stranger' ? 'signed-out visitors' : 'other signed-in users')) }
+  for (const [what, who] of byRule) notes.push({ what, why: `It is not limited to the one person who owns the row. Our test rows did not trigger it for ${[...who].join(' or ')}, but other rows might.` })
+  // Our test rows name the owner in every column, so letting in a second named person looks like no change.
+  const seat = (n: Facts['named'][number]) => `${n.table} ${n.action} ${n.column}`, seats = new Set(was.named.map(seat)), newSeats = new Map<string, Set<string>>()
+  for (const n of is.named) if (was.kinds.has(n.table) && !seats.has(seat(n)) && verdicts[cellKey(n.table, n.action, 'owner')] !== 'looser') { const k = `rule "${n.rule}" on ${n.table}`; newSeats.set(k, (newSeats.get(k) ?? new Set()).add(n.column)) }
+  for (const [what, cols] of newSeats) notes.push({ what, why: `It lets in whoever is named in ${[...cols].join(' and ')}, who could not do this before.` })
+  for (const k of changed(was.limits, is.limits)) notes.push({ what: `restriction on ${k}`, why: 'This rule held people back, and it was changed or removed.' })
+  // Row rules decide which rows. These decide which columns, and our attack uses only one or two of them.
+  const columns = new Map<string, string[]>()
+  const existed = new Set([...was.columns].map((c) => c.split(' ').slice(2).join(' ')))
+  const whole = (t: string, facts: Facts, role: string, priv: string) => [...facts.columns].some((c) => c.startsWith(`${role} ${priv} ${t}.`))
+  for (const c of is.columns) if (!was.columns.has(c)) {
+    const [role, priv, ...rest] = c.split(' '), column = rest.join(' '), table = column.slice(0, column.lastIndexOf('.'))
+    if (!was.kinds.has(table) || (!existed.has(column) && whole(table, was, role!, priv!))) continue
+    const person = role === 'anon' ? 'stranger' : 'owner'
+    if (verdicts[cellKey(table, was.kinds.get(table) === 'view' ? 'view' : (priv as 'select'), person)] === 'looser') continue
+    const what = `${role === 'anon' ? 'signed-out visitors' : 'signed-in users'}: ${priv} on ${table}`
+    columns.set(what, [...(columns.get(what) ?? []), column.slice(table.length + 1)])
+  }
+  for (const [what, cols] of columns) notes.push({ what, why: cols[0] === '*' ? 'This permission is new.' : `New access to these columns: ${cols.join(', ')}. Check that people may ${what.includes(': select') ? 'see' : 'set'} them on rows they can reach.` })
+  for (const k of [...changed(is.code, was.code)].filter((k) => was.code.has(k) || k.startsWith('trigger'))) notes.push({ what: k, why: k.startsWith('trigger') ? 'A trigger runs its code whenever rows change. We tested it with one row only.' : 'Rules and triggers may depend on this function. We tested it with one set of values only.' })
+  for (const k of changed(was.code, is.code)) if (!is.code.has(k)) notes.push({ what: k, why: 'This was removed. If it checked something, that check is gone.' })
+  for (const k of changed(is.elsewhere, was.elsewhere)) notes.push({ what: k, why: 'This is outside the public schema, which we do not attack.' })
+  return notes
+}

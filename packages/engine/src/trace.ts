@@ -59,7 +59,7 @@ export class Tracer {
   async run(): Promise<this> {
     const { cat } = this
     for (const fk of cat.fks) {
-      if (fk.toTable === 'auth.users') this.markColumn(fk.table, fk.column)
+      if (fk.toTable === 'auth.users' || fk.toTable === 'auth.user') this.markColumn(fk.table, fk.column)
       else {
         const to = fk.toColumn ?? cat.tables.get(fk.toTable)?.pk[0]
         if (to) this.join(`c:${fk.table}.${fk.column}`, `c:${fk.toTable}.${to}`)

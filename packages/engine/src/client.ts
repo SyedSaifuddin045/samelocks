@@ -1,11 +1,16 @@
+import type { ChangeInput, ChangeReport } from './change.ts'
 import type { FullReport, Input, Progress } from './index.ts'
+import type { Grid } from './types.ts'
+
+interface Options<P> { onProgress?: (p: P) => void; timeoutMs?: number; signal?: AbortSignal }
+export type ChangeProgress = { stage: 'cell'; side: 'before' | 'after'; key: string; cell: Grid[string] }
 
 /**
  * Runs a check off the main thread. Pasted SQL can loop forever, so the worker is
  * stopped after `timeoutMs` whatever it is doing.
  */
-export function runInWorker(worker: Worker, input: Input, { onProgress, timeoutMs = 90_000, signal }: { onProgress?: (p: Progress) => void; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<FullReport> {
-  return new Promise<FullReport>((resolve, reject) => {
+function send<R, P>(worker: Worker, message: unknown, { onProgress, timeoutMs = 90_000, signal }: Options<P>): Promise<R> {
+  return new Promise<R>((resolve, reject) => {
     const stop = (e: Error) => { clearTimeout(timer); worker.terminate(); reject(e) }
     const timer = setTimeout(() => stop(new Error('This took too long, so it was stopped. Nothing was proved either way.')), timeoutMs)
     signal?.addEventListener('abort', () => stop(new Error('Stopped.')), { once: true })
@@ -15,6 +20,9 @@ export function runInWorker(worker: Worker, input: Input, { onProgress, timeoutM
       else if (data.stage === 'done') { clearTimeout(timer); worker.terminate(); resolve(data.report) }
       else onProgress?.(data)
     }
-    worker.postMessage(input)
+    worker.postMessage(message)
   })
 }
+export const runInWorker = (worker: Worker, input: Input, options: Options<Progress> = {}) => send<FullReport, Progress>(worker, input, options)
+/** Tests one new migration. Needs a worker of its own: each stops when its check ends. */
+export const testChangeInWorker = (worker: Worker, input: ChangeInput, options: Options<ChangeProgress> = {}) => send<ChangeReport, ChangeProgress>(worker, input, options)

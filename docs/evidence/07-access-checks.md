@@ -1,0 +1,43 @@
+# 07: Who can get in today, and testing a change
+
+Run on 2026-12-23, on one Mac. Nothing was created on AWS and the cost was $0. How the checks work: [access checks](../access-checks.md).
+
+## Predictions against Amplify's local backend
+
+We wrote risky migrations for two moved samples, predicted the result with `testChange()`, then applied them to a real local backend (image 1.2.1) and sent real requests.
+
+| Sample | Permissions matching | Newly opened: predicted | Newly opened: Amplify |
+|---|---|---|---|
+| Crewboard | 81 of 81 | 5 | The same 5 |
+| Team roles | 96 of 96 | 4 | The same 4 |
+| **Total** | **177 of 177** | **9** | **9** |
+
+The changes included a rule open to everyone, a helper function that always says yes, two views that ignore row rules, and a new table with its lock off.
+
+**The leak the attack alone misses is real.** With a rule sharing finished jobs, another user read 0 of the owner's jobs while the job was quoted, and 1 once it was done. The attack showed no difference. The new check flagged the rule.
+
+## In a browser
+
+A Vite build in the Chromium browser inside the Claude desktop app. The first check took 0.7 to 0.9 seconds per sample, and testing a change took 0.7 seconds. A change containing an endless loop was stopped at its time limit.
+
+## Public projects
+
+32 public repos were read in memory. As before, none is named.
+
+| Result | Repos |
+|---|---|
+| Checked without a crash | 30 (2 were too large to read) |
+| All SQL loaded | 21 of 30 |
+| Harmless change (one new column) tried | 19: 11 *clear*, 8 *untested* because of gaps already there, none with a false alarm |
+| Deliberately bad rule tried | 16, all caught |
+
+Across the 30: 323 tables, views and functions, of which 127 were *unknown*. We have no answer key for these repos, so this does not show how many findings are right.
+
+## Do the tests notice mistakes?
+
+47 new tests. We broke the code on purpose in several ways, in scratch copies. Two breaks went unnoticed at first. One of them led us to a design flaw with tables that name two people, now fixed. Both are now caught.
+
+## Not covered
+
+- A deployed Amplify backend, Safari and phones.
+- A page for either check.

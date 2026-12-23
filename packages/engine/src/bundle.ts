@@ -21,6 +21,8 @@ export function bundleFiles(name: string, r: FullReport): CodeFile[] {
     ...(['needs-you', 'could-not-read', 'changed', 'carried'] as const).flatMap((s) => { const list = rows.filter((x) => x.status === s); return list.length ? [`## ${LABEL[s]} (${list.length})`, '', '| Feature | Where | What to know |', '|---|---|---|', ...list.map((x) => `| ${cell(x.what)} | ${x.file}:${x.line} | ${cell(x.why)} |`), ''] : [] })].join('\n')
   const access = ['# Access check', '', `${verdicts.length} permissions compared on a simulated copy of each database: ${count('same')} the same, ${count('stricter')} stricter, ${count('looser')} looser, ${count('untested')} not tested.`, '',
     ...(r.passed ? [] : ['**This is not a pass.** Some permissions were not tested. Check them by hand.', '']),
+    '## Who could get in before the move', '', ...(r.today.complete ? [] : ['Some of the original SQL did not load, so this list is incomplete.', '']),
+    '| What | Kind | Finding |', '|---|---|---|', ...r.today.things.map((t) => `| ${cell(t.name)} | ${t.kind} | ${cell(t.why)} |`), '', '## Every permission', '',
     '| Permission | Before | After | Verdict |', '|---|---|---|---|', ...Object.entries(r.verdicts).map(([k, v]) => `| ${k} | ${r.source[k]?.result ?? 'untested'} | ${r.target[k]?.result ?? 'untested'} | ${v} |`), ''].join('\n')
   const guide = `# Move ${name} to AWS Amplify
 
