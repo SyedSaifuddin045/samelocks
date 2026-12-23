@@ -1,7 +1,7 @@
 import { attack, compare } from './attack.ts'
 import { patchCode, type Patch } from './patch.ts'
 import { checklist, type Checklist, type CodeFile } from './scan.ts'
-import { loadSource, loadTarget, type LoadError } from './simulate.ts'
+import { loadSource, loadTarget, type LoadError, type World } from './simulate.ts'
 import { translate } from './translate.ts'
 import type { Grid, SqlFile, Translation, Verdict } from './types.ts'
 
@@ -25,17 +25,19 @@ export type Progress =
 export interface Input { sql: SqlFile[]; code?: CodeFile[]; acceptOwnerPolicies?: string[] }
 
 export async function check(files: SqlFile[], opts: { acceptOwnerPolicies?: string[]; onTranslated?: (t: Translation) => Promise<void>; onCell?: (side: 'source' | 'target', key: string, cell: Grid[string]) => void } = {}): Promise<Report> {
-  const translation = await translate(files, opts)
-  await opts.onTranslated?.(translation)
-  const ids = new Set(Object.keys(translation.userIds))
-  const [a, b] = await Promise.all([loadSource(files), loadTarget(translation.files)])
+  const a = await loadSource(files)
+  let b: World | undefined
   try {
+    const translation = await translate(files, { ...opts, source: a })
+    await opts.onTranslated?.(translation)
+    const ids = new Set(Object.keys(translation.userIds))
+    b = await loadTarget(translation.files)
     const source = await attack(a, ids, translation.callables, (k, c) => opts.onCell?.('source', k, c))
     const target = await attack(b, ids, translation.callables, (k, c) => opts.onCell?.('target', k, c))
     const verdicts = compare(source, target), all = Object.values(verdicts)
     const passed = !a.errors.length && !b.errors.length && all.length > 0 && !all.includes('looser') && !all.includes('untested')
     return { translation, source, target, verdicts, errors: { source: a.errors, target: b.errors }, passed }
-  } finally { await Promise.all([a.db.close(), b.db.close()]) }
+  } finally { await Promise.all([a.db.close(), b?.db.close()]) }
 }
 
 /** Everything the page needs, from the text of a project. */

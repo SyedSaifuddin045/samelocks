@@ -1,47 +1,17 @@
-import { buildCatalog, type Catalog, type Fn } from './catalog.ts'
-import { fnName, lineAt, names, parseFile, relName, typeName, type Node, type Statement } from './sql.ts'
+import { argTypes, buildCatalog, findFn, fnKey, type Fn } from './catalog.ts'
+import { cleanSql, fnName, lineAt, names, parseFile, relName, typeName, type Node, type Statement } from './sql.ts'
+import { readAccess, ROLES } from './access.ts'
+import { loadSource, type World } from './simulate.ts'
+import { needless, schemasUsed, unsupported } from './rules.ts'
 import { Tracer } from './trace.ts'
 import type { Finding, OwnerPolicyProposal, SqlFile, Status, Translation } from './types.ts'
 
 interface Edit { file: string; start: number; end: number; text: string }
 
-/** Extensions a deployed Amplify backend allows (docs: "Allowed extensions"). */
-export const ALLOWED_EXTENSIONS = new Set(['vector', 'postgis', 'postgis_raster', 'earthdistance', 'pg_trgm', 'fuzzystrmatch', 'unaccent', 'dict_int', 'citext', 'cube', 'hstore', 'ltree', 'isn', 'seg', 'intarray', 'hll', 'lo', 'btree_gin', 'btree_gist', 'hypopg', 'uuid-ossp', 'pgcrypto', 'tablefunc', 'tcn', 'tsm_system_rows', 'tsm_system_time'])
-const MISSING_SCHEMAS: Record<string, string> = {
-  storage: 'Amplify has no storage schema. Move files to Amazon S3 and keep one row per file in a table with the same access rule.',
-  realtime: 'Amplify has no realtime. Poll the table instead.',
-  cron: 'Amplify has no pg_cron. Run the job from Amazon EventBridge Scheduler and AWS Lambda.',
-  net: 'Amplify has no pg_net. Make the request from server code.',
-  vault: 'Amplify has no vault. Use Amplify secrets, read from server code.',
-}
-const USER_ID_NAMES = /^(user_id|owner_id|owner|author_id|created_by|profile_id|member_id)$/
+const USER_ID_NAMES = /^(?:p_|_|v_|target_|current_)?(user_id|userid|uid|user_uuid|owner_id|owner|author_id|created_by|profile_id|member_id)$/
+const USER_COLUMNS_GONE = /\b(raw_user_meta_data|raw_app_meta_data|email_confirmed_at|confirmed_at|last_sign_in_at|encrypted_password|phone|is_anonymous|banned_until)\b|\bu(sers)?\.created_at\b/i
 const ident = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`)
 const qualified = (t: string) => (t.includes('.') ? t.split('.').map(ident).join('.') : `public.${ident(t)}`)
-
-function schemasUsed(node: Node, out = new Set<string>()): Set<string> {
-  if (Array.isArray(node)) node.forEach((n) => schemasUsed(n, out))
-  else if (node && typeof node === 'object') {
-    if (typeof node.schemaname === 'string') out.add(node.schemaname)
-    if (node.funcname?.length > 1) out.add(names(node.funcname)[0]!)
-    Object.values(node).forEach((v) => schemasUsed(v, out))
-  }
-  return out
-}
-
-/** Why a statement cannot run on Amplify at all, or null when it can. */
-export function unsupported(s: Statement): string | null {
-  if (s.kind === 'AlterPublicationStmt' || s.kind === 'CreatePublicationStmt') return MISSING_SCHEMAS.realtime!
-  if (s.kind === 'CreateExtensionStmt') {
-    const { extname } = s.node
-    if (ALLOWED_EXTENSIONS.has(extname)) return null
-    return extname === 'pg_cron' ? MISSING_SCHEMAS.cron! : extname === 'pg_net' ? MISSING_SCHEMAS.net! : `Amplify does not allow the ${extname} extension.`
-  }
-  if (s.kind === 'CreateFunctionStmt' || s.kind === 'DoStmt') return null
-  const schemas = schemasUsed(s.node)
-  if (s.kind === 'DropStmt') for (const o of s.node.objects ?? []) { const p = names(o.List?.items); if (p.length > 1) schemas.add(p[0]!) }
-  for (const [schema, why] of Object.entries(MISSING_SCHEMAS)) if (schemas.has(schema)) return why
-  return null
-}
 
 /** Applies `fn` to code only, leaving strings and comments as they are. */
 const outsideStrings = (body: string, fn: (code: string) => string) =>
@@ -72,7 +42,7 @@ language plpgsql security definer set search_path = public as $samelocks$${inner
 grant execute on function public.complete_signup(jsonb) to authenticated;`
 }
 
-export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: string[] } = {}): Promise<Translation> {
+export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: string[]; source?: World } = {}): Promise<Translation> {
   files = [...files].sort((a, b) => (a.path < b.path ? -1 : 1))
   const stmts = (await Promise.all(files.map(parseFile))).flat()
   const kept = stmts.filter((s) => !unsupported(s))
@@ -92,6 +62,7 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     const linked = cat.fks.some((f) => f.table === t.name && f.column === c.name)
     if (!traced.has(key) && !linked && c.type === 'uuid' && USER_ID_NAMES.test(c.name)) { tracer.markColumn(t.name, c.name); userIds[key] = 'by name' }
   }
+  for (const f of cat.functions.values()) f.args.forEach((a, i) => { if (a.type === 'uuid' && USER_ID_NAMES.test(a.name) && !tracer.columnFor(`a:${f.key}.${i}`)) tracer.mark(`a:${f.key}.${i}`) })
   for (const t of cat.tables.values()) for (const c of t.columns.values()) {
     const key = `${t.name}.${c.name}`
     if (!tracer.isUserColumn(t.name, c.name)) continue
@@ -102,29 +73,51 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
   // 2. What cannot come across, or changes shape?
   const authTriggers = cat.triggers.filter((t) => t.table === 'auth.users')
   const signupFns = new Set(authTriggers.map((t) => t.fn).filter((f) => !cat.triggers.some((t) => t.fn === f && t.table !== 'auth.users')))
-  let signupDone = false
+  let signupDone = authTriggers.some((t) => { const f = findFn(cat, t.fn); return !!f && !!signupFunction(f) })
+  let signupAdded = false
   for (const s of stmts) {
     const why = unsupported(s)
-    if (why) { remove(s, why.split('.')[0]!); note(s, 'needs-you', describe(s), why); continue }
+    if (why) { remove(s, why.split('.')[0]!); note(s, s.kind === 'Unreadable' ? 'could-not-read' : 'needs-you', describe(s), why); continue }
+    const idle = needless(s)
+    if (idle) { remove(s, idle.split('.')[0]!); note(s, 'changed', describe(s), idle); continue }
+    // Grants, comments and drops name a function by its argument types.
+    const target = s.kind === 'GrantStmt' ? s.node.objects?.map((o: Node) => o.ObjectWithArgs) : ['CommentStmt', 'AlterFunctionStmt', 'DropStmt', 'AlterOwnerStmt'].includes(s.kind) ? [s.node.object?.ObjectWithArgs ?? s.node.func ?? s.node.objects?.[0]?.ObjectWithArgs] : null
+    for (const o of target ?? []) if (o) (o.objargs ?? []).forEach((a: Node, i: number) => {
+      const t = a.TypeName; if (typeName(t) === 'uuid' && tracer.isUserId(`a:${fnKey(fnName(o.objname), argTypes(o.objargs))}.${i}`)) edits.push({ file: s.file, start: t.location, end: t.location + 4, text: 'text' })
+    })
+    if (['CreatePolicyStmt', 'ViewStmt', 'CreateFunctionStmt'].includes(s.kind) && !signupFns.has(s.kind === 'CreateFunctionStmt' ? fnName(s.node.funcname) : '')) {
+      const reads = [...s.text.matchAll(/\bauth\s*\.\s*"?users"?(?![\w"])/gi)]
+      if (reads.length && USER_COLUMNS_GONE.test(s.text)) {
+        const loads = s.kind === 'CreateFunctionStmt' && /language\s+'?plpgsql/i.test(s.text)
+        if (!loads) remove(s, 'it reads user details Amplify does not keep')
+        note(s, 'needs-you', describe(s), `Reads details from auth.users that Amplify does not keep. Amplify offers id, name, email, emailVerified and createdAt in auth."user".${loads ? ' It loads, but fails when used.' : ''}`); if (!loads) continue
+      } else for (const m of reads) edits.push({ file: s.file, start: s.start + m.index, end: s.start + m.index + m[0].length, text: 'auth."user"' })
+    }
     const trigger = authTriggers.find((t) => t.stmt === s)
     if (trigger) {
       remove(s, "Amplify does not allow triggers on auth.\"user\"")
-      const f = cat.functions.get(trigger.fn), replacement = f && !signupDone ? signupFunction(f) : null
-      if (replacement) { appendix.push(replacement); signupDone = true; note(s, 'changed', `signup trigger ${trigger.name}`, 'Now runs as complete_signup(). Call it once after sign-up.') }
+      const f = findFn(cat, trigger.fn), replacement = f && !signupAdded ? signupFunction(f) : null
+      if (replacement) { appendix.push(replacement); signupAdded = true; note(s, 'changed', `signup trigger ${trigger.name}`, 'Now runs as complete_signup(). Call it once after sign-up.') }
       else note(s, 'needs-you', `signup trigger ${trigger.name}`, 'Amplify does not allow triggers on its users table, and this one is too unusual to convert. Run its work after first sign-in.')
       continue
     }
     if (s.kind === 'DropStmt' && s.node.removeType === 'OBJECT_TRIGGER' && s.node.objects.some((o: Node) => names(o.List.items)[0] === 'auth')) { remove(s, 'there is no trigger on auth."user" to drop'); note(s, 'carried', describe(s), 'Nothing to drop on Amplify.'); continue }
-    if (s.kind === 'CreateFunctionStmt' && signupFns.has(fnName(s.node.funcname))) { remove(s, 'replaced by complete_signup()'); note(s, 'changed', describe(s), 'Folded into complete_signup().'); continue }
+    if (s.kind === 'CreateFunctionStmt' && signupDone && signupFns.has(fnName(s.node.funcname))) { note(s, 'changed', describe(s), 'Kept, but complete_signup() now does its work.'); continue }
     if (s.kind === 'DoStmt') { note(s, 'could-not-read', 'DO block', 'This code runs once and is not analysed. Check it by hand.'); continue }
     if (s.kind === 'CreateFunctionStmt') {
-      const f = cat.functions.get(fnName(s.node.funcname))!
-      const changedArgs = f.args.map((a, i) => ({ a, i })).filter(({ a, i }) => a.type === 'uuid' && tracer.isUserId(`a:${f.name}.${i}`))
+      const params = (s.node.parameters ?? []).map((p: Node) => p.FunctionParameter).filter((p: Node) => !/_(OUT|TABLE)$/.test(p.mode))
+      const f = cat.functions.get(fnKey(fnName(s.node.funcname), argTypes(params.map((p: Node) => p.argType))))
+      if (!f || f.stmt !== s) {
+        // An earlier version of a function that is replaced or dropped later. Its types must still agree with the final one.
+        params.forEach((p: Node, i: number) => { const t = p.argType; if (typeName(t) === 'uuid' && f && tracer.isUserId(`a:${f.key}.${i}`)) edits.push({ file: s.file, start: t.location, end: t.location + 4, text: 'text' }) })
+        note(s, 'carried', describe(s), 'Replaced or removed by a later migration.'); continue
+      }
+      const changedArgs = f.args.map((a, i) => ({ a, i })).filter(({ a, i }) => a.type === 'uuid' && tracer.isUserId(`a:${f.key}.${i}`))
       for (const { a } of changedArgs) edits.push({ file: s.file, start: a.typeAt, end: a.typeAt + 4, text: 'text' })
-      const ret = f.returns === 'uuid' && tracer.isUserId(`r:${f.name}`)
+      for (const v of f.vars) if (v.type === 'uuid' && f.stmt === s && tracer.isUserId(`v:${f.key}.${v.name.toLowerCase()}`)) edits.push({ file: s.file, start: v.typeAt, end: v.typeAt + 4, text: 'text' })
+      const ret = f.returns === 'uuid' && tracer.isUserId(`r:${f.key}`)
       if (ret) { const at = byPath.get(s.file)!.slice(f.returnsAt).search(/\buuid\b/i); if (at >= 0) edits.push({ file: s.file, start: f.returnsAt + at, end: f.returnsAt + at + 4, text: 'text' }) }
-      if (tracer.opaque.has(f.name)) note(s, 'could-not-read', `function ${f.name}`, 'Written in PL/pgSQL and mentions uuid. Check whether it handles user IDs.')
-      else if (/\bauth\.users\b/i.test(f.body)) note(s, 'needs-you', `function ${f.name}`, 'Reads auth.users. On Amplify that is auth."user", with only id, name, email, emailVerified and createdAt readable.')
+      if (tracer.opaque.has(f.key)) note(s, 'could-not-read', `function ${f.name}`, 'Part of this function could not be followed. Check whether it handles user IDs, which are text on Amplify.')
       else note(s, changedArgs.length || ret ? 'changed' : 'carried', `function ${f.name}`, changedArgs.length || ret ? 'User IDs are text on Amplify.' : 'Works unchanged.')
       continue
     }
@@ -136,9 +129,7 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
       }
     }
     const touched = edits.length > before || edits.some((e) => e.file === s.file && e.start >= s.start && e.end <= s.end)
-    const readsUsers = s.kind !== 'CreateStmt' && s.kind !== 'AlterTableStmt' && schemasUsed(s.node).has('auth') && /\bauth\s*\.\s*"?users"?/i.test(s.text)
-    if (readsUsers) note(s, 'needs-you', describe(s), 'Reads auth.users directly, which signed-in users cannot do on Amplify.')
-    else note(s, touched ? 'changed' : 'carried', describe(s), touched ? 'User IDs are text on Amplify.' : 'Works unchanged.')
+    note(s, touched ? 'changed' : 'carried', describe(s), touched ? 'User IDs are text on Amplify.' : 'Works unchanged.')
   }
 
   // 3. Casts and calls inside kept statements.
@@ -149,18 +140,24 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     if (m) edits.push({ file: u.file, start: u.at, end: u.at + m[0].length, text: '(select auth.uid())' })
   }
 
-  // 4. Permissions Supabase gives by default and Amplify does not.
+  // 4. The original's effective permissions, written out. Supabase gives many by default; Amplify gives none.
+  const fnRef = (f: Fn, text: boolean) => `${qualified(f.name)}(${f.args.map((a, i) => (text && a.type === 'uuid' && tracer.isUserId(`a:${f.key}.${i}`) ? 'text' : a.type.split('.').map(ident).join('.')) + (a.isArray ? '[]' : '')).join(', ')})`
+  const source = opts.source ?? (await loadSource(files))
+  const access = await readAccess(source.db, [...cat.functions.values()].map((f) => fnRef(f, false)))
+  if (!opts.source) await source.db.close()
+  const grant = (name: string, role: (typeof ROLES)[number], wanted: Iterable<string>) => {
+    const has = access.tables[name]?.[role] ?? {}, whole: string[] = [], some: string[] = []
+    for (const p of new Set(wanted)) { const h = has[p as keyof typeof has]; if (h === true) whole.push(p); else if (h) some.push(`${p} (${h.map(ident).join(', ')})`) }
+    return whole.length || some.length ? [`grant ${[...whole, ...some].join(', ')} on ${qualified(name)} to ${role};`] : []
+  }
   const publicTables = [...cat.tables.values()].filter((t) => !t.name.includes('.'))
   const openTables = publicTables.filter((t) => !t.rls).map((t) => t.name)
   const proposals: OwnerPolicyProposal[] = []
   const accept = new Set(opts.acceptOwnerPolicies ?? [])
   for (const t of publicTables) {
-    const lines = [`alter table ${qualified(t.name)} enable row level security;`]
+    const lines = [`alter table ${qualified(t.name)} enable row level security;`, `revoke all on ${qualified(t.name)} from anon, authenticated;`]
     if (t.rls) {
-      for (const role of ['anon', 'authenticated']) {
-        const acts = new Set(cat.policies.filter((p) => p.table === t.name && (p.roles.length === 0 || p.roles.includes('public') || p.roles.includes(role))).flatMap((p) => p.actions))
-        if (acts.size) lines.push(`grant ${[...acts].join(', ')} on ${qualified(t.name)} to ${role};`)
-      }
+      for (const role of ROLES) lines.push(...grant(t.name, role, cat.policies.filter((p) => p.table === t.name && (p.roles.length === 0 || p.roles.includes('public') || p.roles.includes(role))).flatMap((p) => p.actions)))
     } else {
       const owners = [...t.columns.values()].filter((c) => userIds[`${t.name}.${c.name}`])
       const column = owners.length === 1 ? owners[0]!.name : undefined
@@ -172,28 +169,29 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
       }
       note({ file: t.stmt.file, line: t.stmt.line }, accept.has(t.name) && column ? 'changed' : 'needs-you', `access to ${t.name}`, column ? 'This table was open to everyone. Accept the suggested owner-only rule, or write your own.' : 'This table was open to everyone and has no single owner column. Decide who should see it.')
     }
-    if ([...t.columns.values()].some((c) => c.serial) && lines.length > 1) lines.push('grant usage on all sequences in schema public to anon, authenticated;')
+    if ([...t.columns.values()].some((c) => c.serial) && lines.length > 2) lines.push('grant usage on all sequences in schema public to anon, authenticated;')
     appendix.push(lines.join('\n'))
   }
-  for (const f of cat.functions.values()) if (f.returns !== 'trigger' && !f.name.includes('.')) {
-    const sig = f.args.map((a, i) => (a.type === 'uuid' && tracer.isUserId(`a:${f.name}.${i}`) ? 'text' : a.type)).join(', ')
-    appendix.push(`grant execute on function ${qualified(f.name)}(${sig}) to anon, authenticated;`)
+  // Postgres lets everyone run a new function; Amplify does not. That includes helpers in the project's own schemas.
+  const ownSchemas = new Set(kept.filter((s) => s.kind === 'CreateSchemaStmt').map((s) => s.node.schemaname as string))
+  for (const f of cat.functions.values()) if (f.returns !== 'trigger' && (!f.name.includes('.') || ownSchemas.has(f.name.split('.')[0]!))) {
+    const to = access.functions[fnRef(f, false)]
+    appendix.push(`revoke execute on routine ${fnRef(f, true)} from public, anon, authenticated;${to ? `\ngrant execute on routine ${fnRef(f, true)} to ${to.join(', ')};` : ''}`)
   }
   for (const v of cat.views) {
     const name = relName(v.node.view)
     if (name.includes('.')) continue
-    appendix.push(`grant select on ${qualified(name)} to anon, authenticated;`)
+    appendix.push([`revoke all on ${qualified(name)} from anon, authenticated;`, ...ROLES.flatMap((r) => grant(name, r, ['select']))].join('\n'))
     const invoker = v.node.options?.some((o: Node) => o.DefElem.defname === 'security_invoker' && /^(true|on|1)$/i.test(o.DefElem.arg?.String?.sval ?? 'true'))
     if (!invoker) note(v, 'needs-you', `access through view ${name}`, 'On Supabase this view ignored row rules and showed every row. On Amplify it follows the rules of whoever is looking, so people may see fewer rows. If it was meant to be public, add a select policy to its table.')
   }
-  // Repeat the author's own revokes last, so the grants above never undo them.
-  for (const s of kept) if (s.kind === 'GrantStmt' && !s.node.is_grant) appendix.push(`${s.text};`)
 
   // 5. Write the files.
   const seen = new Set<string>()
   let last = '20000101000000'
   const out = files.map(({ path, sql }) => {
-    const unique = new Map(edits.filter((e) => e.file === path).map((e) => [`${e.start}:${e.end}`, e]))
+    sql = cleanSql(sql)
+    const unique = new Map(edits.filter((e) => e.file === path).map((e) => [e.start, e]))
     const list = [...unique.values()].filter((e) => e.text.startsWith('-- [samelocks]') || !removed(path, e.start)).sort((a, b) => b.start - a.start)
     for (const e of list) sql = sql.slice(0, e.start) + e.text + sql.slice(e.end)
     const base = path.split('/').pop()!, m = /^(\d{14})_?(.*)\.sql$/.exec(base)
@@ -202,9 +200,9 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     seen.add(stamp); last = stamp
     return { path: `migrations/${stamp}_${(m?.[2] ?? base.replace(/\.sql$/, '')).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'migration'}.sql`, sql }
   })
-  out.push({ path: `migrations/${BigInt(last) + 1n}_samelocks_access.sql`, sql: `-- Access that Supabase grants by default and Amplify requires in writing.\n\n${appendix.join('\n\n')}\n` })
-  const callables = [...cat.functions.values()].filter((f) => f.returns !== 'trigger' && !f.name.includes('.')).map((f) => ({
-    name: f.name, args: f.args.map((a, i) => ({ name: a.name, column: tracer.columnFor(`a:${f.name}.${i}`), userId: tracer.isUserId(`a:${f.name}.${i}`) })),
+  out.push({ path: `migrations/${BigInt(last) + 1n}_samelocks_access.sql`, sql: `-- Who may do what, as in the original. Amplify requires it in writing.\n\n${appendix.join('\n\n')}\n` })
+  const callables = [...cat.functions.values()].filter((f, i, all) => f.returns !== 'trigger' && !f.name.includes('.') && all.findIndex((x) => x.name === f.name) === i).map((f) => ({
+    name: f.name, args: f.args.map((a, i) => ({ name: a.name, column: tracer.columnFor(`a:${f.key}.${i}`), userId: tracer.isUserId(`a:${f.key}.${i}`) })),
   }))
   return { files: out, findings, userIds, openTables, proposals, callables, signup: signupDone ? 'complete_signup' : null }
 }
@@ -219,6 +217,7 @@ function describe(s: Statement): string {
   if (s.kind === 'CreateFunctionStmt') return `function ${fnName(n.funcname)}`
   if (s.kind === 'CreateExtensionStmt') return `extension ${n.extname}`
   if (s.kind === 'IndexStmt') return `index on ${relName(n.relation)}`
+  if (s.kind === 'Unreadable') return `file ${s.file.split('/').pop()}`
   if (s.kind === 'CreateEnumStmt') return `type ${typeName({ names: n.typeName })}`
   return s.text.replace(/\s+/g, ' ').slice(0, 60)
 }

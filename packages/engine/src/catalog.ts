@@ -4,17 +4,30 @@ export interface Column { name: string; type: string; isArray: boolean; typeAt: 
 export interface Table { name: string; columns: Map<string, Column>; rls: boolean; pk: string[]; stmt: Statement }
 export interface Policy { table: string; actions: string[]; roles: string[]; stmt: Statement }
 export interface Fn {
-  name: string; args: { name: string; type: string; typeAt: number }[]; returns: string; returnsAt: number
+  /** Name plus argument types: Postgres allows several functions with one name. */
+  key: string; name: string; args: { name: string; type: string; isArray: boolean; typeAt: number }[]; returns: string; returnsAt: number
+  vars: { name: string; type: string; typeAt: number; out?: boolean }[]
   language: string; body: string; bodyAt: number; parsed: Node[] | null; stmt: Statement
 }
 export interface Trigger { name: string; table: string; fn: string; stmt: Statement }
 export interface ForeignKey { table: string; column: string; toTable: string; toColumn: string | null; pktableAt: number; file: string }
 export interface Catalog {
+  /** Functions by `key`; use `findFn` to resolve a call. */
   tables: Map<string, Table>; policies: Policy[]; functions: Map<string, Fn>; triggers: Trigger[]; fks: ForeignKey[]; views: Statement[]
+  /** Indexes and data, which can also hold user IDs. */
+  others: Statement[]
 }
 
+export const fnKey = (name: string, types: string[]) => `${name}(${types.join(',')})`
+/** The function a call or trigger means: by name, then by how many arguments it passes. */
+export function findFn(cat: Catalog, name: string, argc?: number): Fn | undefined {
+  const all = [...cat.functions.values()].filter((f) => f.name === name)
+  return (argc === undefined ? undefined : (all.findLast((f) => f.args.length === argc) ?? all.findLast((f) => f.args.length > argc))) ?? all.at(-1)
+}
+export const argTypes = (list: Node[] = []): string[] => list.map((a) => typeName(a.TypeName ?? a) + ((a.TypeName ?? a)?.arrayBounds ? '[]' : ''))
+
 export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
-  const cat: Catalog = { tables: new Map(), policies: [], functions: new Map(), triggers: [], fks: [], views: [] }
+  const cat: Catalog = { tables: new Map(), policies: [], functions: new Map(), triggers: [], fks: [], views: [], others: [] }
 
   const addFk = (s: Statement, table: string, cols: string[], c: Node) => {
     const to = names(c.pk_attrs)
@@ -66,6 +79,11 @@ export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
           const t = parts.join('.')
           cat.tables.delete(t); cat.policies = cat.policies.filter((p) => p.table !== t); cat.fks = cat.fks.filter((f) => f.table !== t)
         }
+        if (n.removeType === 'OBJECT_FUNCTION') {
+          const f = fnName(o.ObjectWithArgs?.objname ?? []), only = o.ObjectWithArgs?.args_unspecified
+          for (const [k, v] of cat.functions) if (v.name === f && (only || k === fnKey(f, argTypes(o.ObjectWithArgs?.objargs)))) cat.functions.delete(k)
+        }
+        if (n.removeType === 'OBJECT_VIEW') cat.views = cat.views.filter((v) => relName(v.node.view) !== parts.join('.'))
         if (n.removeType === 'OBJECT_TRIGGER') {
           const trig = parts.pop()
           cat.triggers = cat.triggers.filter((t) => !(t.table === parts.join('.') && t.name === trig))
@@ -73,8 +91,10 @@ export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
       }
     } else if (s.kind === 'CreateTrigStmt') {
       cat.triggers.push({ name: n.trigname, table: relName(n.relation), fn: fnName(n.funcname), stmt: s })
+    } else if (['IndexStmt', 'InsertStmt', 'UpdateStmt', 'DeleteStmt'].includes(s.kind)) {
+      cat.others.push(s)
     } else if (s.kind === 'ViewStmt') {
-      cat.views.push(s)
+      cat.views = [...cat.views.filter((v) => relName(v.node.view) !== relName(n.view)), s]
     } else if (s.kind === 'CreateFunctionStmt') {
       const opt = (k: string) => n.options?.find((o: Node) => o.DefElem.defname === k)?.DefElem
       const language = opt('language')?.arg.String.sval.toLowerCase() ?? 'sql'
@@ -86,10 +106,17 @@ export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
       let parsed: Node[] | null = null
       if (n.sql_body) parsed = [n.sql_body]
       else if (language === 'sql' && bodyAt >= 0) parsed = await parseSnippet(body, bodyAt).catch(() => null)
-      const params = (n.parameters ?? []).map((p: Node) => p.FunctionParameter)
-      cat.functions.set(fnName(n.funcname), {
-        name: fnName(n.funcname), language, body, bodyAt, parsed, stmt: s,
-        args: params.map((p: Node) => ({ name: p.name ?? '', type: typeName(p.argType), typeAt: p.argType.location })),
+      const vars: Fn['vars'] = []
+      const all = (n.parameters ?? []).map((p: Node) => p.FunctionParameter)
+      const params = all.filter((p: Node) => !/_(OUT|TABLE)$/.test(p.mode))
+      for (const p of all) if (/_(OUT|TABLE)$/.test(p.mode)) vars.push({ name: p.name ?? '', type: typeName(p.argType), typeAt: p.argType.location, out: true })
+      const name = fnName(n.funcname), key = fnKey(name, argTypes(params.map((p: Node) => p.argType)))
+      const declare = language === 'plpgsql' ? /\bdeclare\b([\s\S]*?)\bbegin\b/i.exec(body) : null
+      if (declare && bodyAt >= 0) for (const m of declare[1]!.matchAll(/(?:^|;)(?:\s|--[^\n]*\n)*"?(\w+)"?\s+(?:constant\s+)?(\w+)\b/gi))
+        vars.push({ name: m[1]!, type: m[2]!.toLowerCase(), typeAt: bodyAt + declare.index + 7 + m.index + m[0].length - m[2]!.length })
+      cat.functions.set(key, {
+        key, vars, name, language, body, bodyAt, parsed, stmt: s,
+        args: params.map((p: Node) => ({ name: p.name ?? '', type: typeName(p.argType), isArray: !!p.argType.arrayBounds, typeAt: p.argType.location })),
         returns: typeName(n.returnType), returnsAt: n.returnType?.location ?? -1,
       })
     }

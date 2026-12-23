@@ -41,11 +41,21 @@ function skipTrivia(sql: string, i: number): number {
 
 export const lineAt = (sql: string, i: number) => sql.slice(0, i).split('\n').length
 
+/** Leftovers of the psql tool, such as `\\restrict` in a database dump, are not SQL. */
+export const cleanSql = (sql: string) => sql.replace(/^\uFEFF/, ' ').replace(/^\\\w[^\n]*/gm, (m) => ' '.repeat(m.length))
+
 export async function parseFile({ path, sql }: SqlFile): Promise<Statement[]> {
   await loadModule()
+  sql = cleanSql(sql)
   if (!sql.trim()) return []
   const at = byteToIndex(sql)
-  const { stmts = [] } = (await parse(sql)) as Node
+  let stmts: Node[]
+  try { stmts = ((await parse(sql)) as Node).stmts ?? [] }
+  catch (e) {
+    // Postgres would refuse this file too. Keep it as one unreadable piece so it is reported.
+    const text = sql.trim(), start = sql.indexOf(text)
+    return [{ file: path, line: lineAt(sql, start), kind: 'Unreadable', node: { message: (e as Error).message }, start, end: start + text.length, text }]
+  }
   return stmts.map((s: Node) => {
     relocate(s.stmt, at)
     const from = s.stmt_location ?? 0

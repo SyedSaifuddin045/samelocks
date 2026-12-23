@@ -1,7 +1,7 @@
 import { parse } from '@babel/parser'
-import { buildCatalog } from './catalog.ts'
+import { buildCatalog, findFn } from './catalog.ts'
 import { parseFile } from './sql.ts'
-import { unsupported } from './translate.ts'
+import { unsupported } from './rules.ts'
 import type { Finding, SqlFile, Status, Translation } from './types.ts'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -158,7 +158,7 @@ export async function scanCode(code: CodeFile[], sql: SqlFile[], translation?: T
       if (name === 'from' || name === 'rpc') {
         if (arg === null) return add(n, name === 'rpc' ? 'function' : 'data', 'could-not-read', name === 'rpc' ? 'database function call' : 'table read or write', 'The name is worked out while the app runs.')
         if (name === 'rpc') {
-          if (!cat.functions.has(arg)) return add(n, 'function', 'needs-you', `call to function ${arg}`, 'This function is not in the migrations, so it would be missing on Amplify.')
+          if (!findFn(cat, arg)) return add(n, 'function', 'needs-you', `call to function ${arg}`, 'This function is not in the migrations, so it would be missing on Amplify.')
           return add(n, 'function', changed.has(`function ${arg}`) ? 'changed' : 'carried', `call to function ${arg}`, changed.has(`function ${arg}`) ? 'The function now takes user IDs as text. The call stays the same.' : 'Works unchanged.')
         }
         if (views.has(arg)) return add(n, 'data', 'carried', `reads of view ${arg}`, 'Works through the replacement client.')

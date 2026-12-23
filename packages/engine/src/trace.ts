@@ -1,4 +1,4 @@
-import type { Catalog, Fn } from './catalog.ts'
+import { findFn, type Catalog, type Fn } from './catalog.ts'
 import { fnName, names, parseSnippet, relName, typeName, type Node } from './sql.ts'
 
 /**
@@ -14,6 +14,15 @@ interface Scope { tables: { alias: string; table: string }[]; fn?: Fn; newRow?: 
 export interface Cast { value: string; typeAt: number; file: string }
 export interface UidCall { at: number; file: string; wrapped: boolean; inPolicy: boolean }
 
+/** The end of a statement: the next semicolon outside a string or brackets. */
+function nextSemicolon(code: string, from: number): number {
+  for (let i = from; i < code.length; i++) {
+    if (code[i] === "'") { i = code.indexOf("'", i + 1); if (i < 0) return code.length }
+    else if (code[i] === ';') return i
+  }
+  return code.length
+}
+
 export class Tracer {
   private parent = new Map<string, string>()
   casts: Cast[] = []
@@ -21,6 +30,7 @@ export class Tracer {
   /** Function bodies we could not follow, by function name. */
   opaque = new Set<string>()
   private file = ''
+  private lastTargets: (string | undefined)[] = []
   private inPolicy = false
 
   private cat: Catalog
@@ -41,6 +51,7 @@ export class Tracer {
     return null
   }
   isUserColumn = (table: string, column: string) => this.isUserId(`c:${table}.${column}`)
+  mark(value: string) { this.join(value, UID) }
   markColumn(table: string, column: string) { this.join(`c:${table}.${column}`, UID) }
 
   async run(): Promise<this> {
@@ -55,7 +66,8 @@ export class Tracer {
     for (const t of cat.tables.values()) {
       this.file = t.stmt.file
       for (const e of t.stmt.node.tableElts ?? []) for (const { Constraint: c } of e.ColumnDef?.constraints ?? [])
-        if (c?.contype === 'CONSTR_DEFAULT') this.join(this.visit(c.raw_expr, []), `c:${t.name}.${e.ColumnDef.colname}`)
+        if (c?.contype === 'CONSTR_CHECK') this.visit(c.raw_expr, [{ tables: [{ alias: t.name, table: t.name }] }])
+        else if (c?.contype === 'CONSTR_DEFAULT') this.join(this.visit(c.raw_expr, []), `c:${t.name}.${e.ColumnDef.colname}`)
     }
     for (const p of cat.policies) {
       this.file = p.stmt.file; this.inPolicy = true
@@ -63,25 +75,67 @@ export class Tracer {
       this.visit(p.stmt.node.qual, scope); this.visit(p.stmt.node.with_check, scope)
     }
     this.inPolicy = false
+    for (const s of cat.others) {
+      this.file = s.file
+      const table = s.node.relation && relName(s.node.relation), scope: Scope[] = [{ tables: table ? [{ alias: table, table }] : [] }]
+      if (s.kind === 'IndexStmt') { for (const p of s.node.indexParams ?? []) this.visit(p.IndexElem.expr, scope); this.visit(s.node.whereClause, scope) }
+      else this.visit({ [s.kind]: s.node }, [])
+    }
     for (const v of cat.views) { this.file = v.file; this.visit(v.node.query, []) }
     for (const f of cat.functions.values()) await this.visitFunction(f)
     return this
   }
 
+  /** `returns table (user_id uuid)`: the last select fills these in order. */
+  private joinOut(f: Fn) { f.vars.filter((v) => v.out).forEach((v, i) => this.join(this.lastTargets[i], `v:${f.key}.${v.name.toLowerCase()}`)) }
+
   private async visitFunction(f: Fn) {
     this.file = f.stmt.file
-    const scope: Scope[] = [{ tables: [], fn: f, newRow: this.cat.triggers.find((t) => t.fn === f.name)?.table }]
+    const scope: Scope[] = [{ tables: [], fn: f, newRow: this.cat.triggers.find((t) => t.fn === f.name && t.table !== 'auth.users') ?.table ?? this.cat.triggers.find((t) => t.fn === f.name)?.table }]
     if (f.parsed) {
       let last: string | undefined
       for (const n of f.parsed) last = this.visit(n, scope)
-      return this.join(last, `r:${f.name}`)
+      this.joinOut(f)
+      return this.join(last, `r:${f.key}`)
     }
-    // PL/pgSQL has no parser here. Its inserts are ordinary SQL, so follow those and say so about the rest.
-    for (const m of f.body.matchAll(/\binsert\s+into\b[^;]*/gi)) {
-      const parsed = f.bodyAt >= 0 ? await parseSnippet(m[0], f.bodyAt + m.index).catch(() => null) : null
-      if (parsed) parsed.forEach((n) => this.visit(n, scope)); else this.opaque.add(f.name)
+    // PL/pgSQL has no parser here, but the SQL inside it does. Follow every piece, and say so when one cannot be read.
+    if (f.bodyAt < 0) { this.opaque.add(f.key); return }
+    const code = f.body.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    const begin = /\bbegin\b/i.exec(code)?.index ?? 0
+    const cares = (t: string) => /\bauth\s*\.\s*uid\b/i.test(t) || f.args.some((a) => a.type === 'uuid' && new RegExp(`\\b${a.name || '\\$\\d'}\\b`, 'i').test(t)) || f.vars.some((v) => v.type === 'uuid' && new RegExp(`\\b${v.name}\\b`, 'i').test(t))
+    const read = async (text: string, at: number, prefix = ''): Promise<Node[] | null> => {
+      const parsed = await parseSnippet(prefix + text, f.bodyAt + at - prefix.length).catch(() => null)
+      if (!parsed && cares(text)) this.opaque.add(f.key)
+      return parsed
     }
-    if (/\buuid\b/i.test(f.body) || (/auth\.uid/i.test(f.body) && f.args.some((a) => a.type === 'uuid'))) this.opaque.add(f.name)
+    const value = async (text: string, at: number) => { const n = await read(text, at, 'select '); return n ? this.visit(n[0], scope) : undefined }
+
+    for (const v of f.vars) {
+      const m = new RegExp(`\\b${v.name}\\b"?\\s+(?:constant\\s+)?\\w+[^;]*?(?::=|=|\\bdefault\\b)\\s*([^;]+);`, 'i').exec(code.slice(0, begin))
+      if (m) this.join(await value(m[1]!, m.index + m[0].length - 1 - m[1]!.length), `v:${f.key}.${v.name.toLowerCase()}`)
+    }
+    for (let at = begin + 5; at < code.length;) {
+      const semi = nextSemicolon(code, at)
+      let start = at + (/^\s*/.exec(code.slice(at, semi))![0].length)
+      for (;;) {
+        const rest = code.slice(start, semi)
+        const lead = /^(?:begin|else|loop|exception|declare|then)\b\s*|^(?:if|elsif|elseif|while|when)\b([\s\S]*?)\b(?:then|loop)\b\s*|^for\b[\s\S]*?\bin\b([\s\S]*?)\bloop\b\s*/i.exec(rest)
+        if (!lead) break
+        const inner = lead[1] ?? lead[2]
+        if (inner && !/^\s*(others|\w+_\w+)\s*$/i.test(inner)) { const from = start + lead[0].indexOf(inner); lead[2] && /^\s*select\b/i.test(inner) ? (await read(inner, from))?.forEach((n) => this.visit(n, scope)) : await value(inner, from) }
+        start += lead[0].length
+      }
+      const text = code.slice(start, semi)
+      let m: RegExpExecArray | null
+      if (!text.trim() || /^(end|raise|null|return\s*$|exit|continue|get|execute|open|close|fetch)\b/i.test(text)) { if (/^execute\b/i.test(text) && cares(text)) this.opaque.add(f.key) }
+      else if ((m = /^return\s+(query\s+)?/i.exec(text))) {
+        if (m[1]) (await read(text.slice(m[0].length), start + m[0].length))?.forEach((n) => { this.lastTargets = []; this.visit(n, scope); this.joinOut(f) })
+        else if (!/^(new|old|next)\s*$/i.test(text.slice(m[0].length))) this.join(await value(text.slice(m[0].length), start + m[0].length), `r:${f.key}`)
+      }
+      else if ((m = /^"?([\w.]+)"?\s*(:=|=)\s*/.exec(text))) this.join(this.column(m[1]!.split('.'), scope), await value(text.slice(m[0].length), start + m[0].length))
+      else (await read(text.replace(/^perform\b/i, ' select').replace(/\binto\s+strict\b/i, (x) => 'into'.padEnd(x.length)), start))?.forEach((n) => this.visit(n, scope))
+      at = semi + 1
+    }
   }
 
   private column(fields: string[], scopes: Scope[]): string | undefined {
@@ -100,7 +154,10 @@ export class Tracer {
       }
     }
   }
-  private arg(f: Fn, name: string) { const i = f.args.findIndex((a) => a.name === name); return i < 0 ? undefined : `a:${f.name}.${i}` }
+  private arg(f: Fn, name: string) {
+    const i = f.args.findIndex((a) => a.name.toLowerCase() === name.toLowerCase())
+    return i >= 0 ? `a:${f.key}.${i}` : f.vars.some((v) => v.name.toLowerCase() === name.toLowerCase()) ? `v:${f.key}.${name.toLowerCase()}` : undefined
+  }
 
   private from(node: Node, out: Scope['tables']) {
     if (!node) return
@@ -118,14 +175,16 @@ export class Tracer {
     const [kind, n] = entry as [string, Node]
     switch (kind) {
       case 'ColumnRef': return this.column(names(n.fields), scopes)
-      case 'ParamRef': { const f = scopes.findLast((s) => s.fn)?.fn; return f ? `a:${f.name}.${n.number - 1}` : undefined }
+      case 'ParamRef': { const f = scopes.findLast((s) => s.fn)?.fn; return f ? `a:${f.key}.${n.number - 1}` : undefined }
       case 'FuncCall': {
         const name = fnName(n.funcname)
         const args = (n.args ?? []).map((a: Node) => this.visit(a, scopes))
         if (name === 'auth.uid') { this.uidCalls.push({ at: n.location, file: this.file, wrapped, inPolicy: this.inPolicy }); return UID }
-        if (!this.cat.functions.has(name)) return
-        args.forEach((a: string | undefined, i: number) => this.join(a, `a:${name}.${i}`))
-        return `r:${name}`
+        const f = findFn(this.cat, name, args.length)
+        if (!f) return
+        const named = (n.args ?? []).map((x: Node) => x.NamedArgExpr?.name as string | undefined)
+        args.forEach((a: string | undefined, i: number) => this.join(a, `a:${f.key}.${named[i] ? f.args.findIndex((x) => x.name === named[i]) : i}`))
+        return `r:${f.key}`
       }
       case 'TypeCast': {
         const value = this.visit(n.arg, scopes)
@@ -142,6 +201,7 @@ export class Tracer {
         return
       }
       case 'A_ArrayExpr': { const v = (n.elements ?? []).map((e: Node) => this.visit(e, scopes)); v.forEach((x: string) => this.join(v[0], x)); return v[0] }
+      case 'NamedArgExpr': return this.visit(n.arg, scopes)
       case 'CoalesceExpr': { const v = n.args.map((a: Node) => this.visit(a, scopes)); v.forEach((x: string) => this.join(v[0], x)); return v[0] }
       case 'SubLink': {
         const v = this.visit(n.subselect, scopes)
@@ -153,6 +213,10 @@ export class Tracer {
         this.from(n.fromClause, inner.at(-1)!.tables)
         const targets = (n.targetList ?? []).map((t: Node) => this.visit(t.ResTarget.val, inner, !n.fromClause))
         for (const k of ['fromClause', 'whereClause', 'groupClause', 'havingClause', 'sortClause', 'larg', 'rarg', 'withClause']) this.visit(n[k]?.op ? { SelectStmt: n[k] } : n[k], inner)
+        this.lastTargets = targets
+        // select a, b into x, y
+        const fn = scopes.findLast((x) => x.fn)?.fn, into = n.intoClause?.rel?.relname
+        if (fn && into && targets.length === 1) this.join(targets[0], this.arg(fn, into))
         return targets.length === 1 ? targets[0] : undefined
       }
       case 'InsertStmt': {

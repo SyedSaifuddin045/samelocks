@@ -87,11 +87,14 @@ export function insertSql(plans: Plan[], userIds: Set<string>, w: Pick<World, 'i
   return row && `insert into public.${q(plan.table)} (${Object.keys(row).map(q).join(', ')}) ${who === 'fresh' ? '' : 'overriding system value '}values (${Object.values(row).map(lit).join(', ')})`
 }
 
-export interface Prepared { plans: Plan[]; userIds: Set<string>; unseeded: Map<string, string> }
+export interface Prepared { plans: Plan[]; userIds: Set<string>; unseeded: Map<string, string>; before?: Record<string, string> }
 
 /** Gives the owner and the other user one row each in every table. */
 export async function seed(w: World, userIds: Set<string>): Promise<Prepared> {
   const plans = await readPlans(w), unseeded = new Map<string, string>()
+  // Checks such as "end after start" say nothing about who may act, but they reject made-up rows. Both copies drop them.
+  const checks = (await w.db.query<{ sql: string }>(`select format('alter table %s drop constraint %I', conrelid::regclass, conname) as sql from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conrelid <> 0 and coninhcount = 0`)).rows
+  for (const c of checks) await w.db.exec(c.sql)
   await w.db.exec('set session_replication_role = replica')
   for (const p of plans) for (const who of hasAdmin(plans, userIds) ? (['owner', 'other', 'admin'] as const) : (['owner', 'other'] as const)) {
     const sql = insertSql(plans, userIds, w, p, who)
@@ -138,18 +141,19 @@ export function callArgs(s: Pick<Prepared, 'plans' | 'userIds'>, w: Pick<World, 
 
 /** Calls a function on the owner's data and counts what comes back plus what it changed. */
 async function probeCall(w: World, s: Prepared, f: Callable, person: Person): Promise<Grid[string] & { refused?: boolean }> {
-  const meta = (await w.db.query<{ oid: number; types: string[]; ndef: number; n: number }>(`select p.oid::int as oid, array(select format_type(t, null) from unnest(p.proargtypes) t) as types, p.pronargdefaults as ndef, count(*) over ()::int as n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname = ${lit(f.name)}`)).rows
+  const meta = (await w.db.query<{ oid: number; types: string[]; ndef: number; writes: boolean; n: number }>(`select p.oid::int as oid, array(select format_type(t, null) from unnest(p.proargtypes) t) as types, p.pronargdefaults as ndef, p.provolatile = 'v' as writes, count(*) over ()::int as n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname = ${lit(f.name)}`)).rows
   if (meta.length !== 1) return { result: 'untested', detail: meta.length ? 'several functions share this name' : 'the function did not load' }
-  const { types, ndef } = meta[0]!, args = callArgs(s, w, f, types, ndef)
+  const { types, ndef, writes } = meta[0]!, args = callArgs(s, w, f, types, ndef)
   if (typeof args === 'string') return { result: 'untested', detail: args }
   await w.db.exec('begin')
   try {
-    const fingerprint = async () => Object.fromEntries(await Promise.all(s.plans.map(async (p) => [p.table, (await w.db.query<{ h: string }>(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as h from public.${q(p.table)} t`)).rows[0]!.h])))
-    const before = await fingerprint()
+    const fingerprint = async () => (await w.db.query<Record<string, string>>(`select ${s.plans.map((p, i) => `(select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) from public.${q(p.table)} t) as t${i}`).join(', ') || '1'}`)).rows[0]!
+    // Rolled back every time, so the state before is always the same. A function marked stable cannot write.
+    const before = writes ? (s.before ??= await fingerprint()) : {}
     await become(w, person)
     const rows = (await w.db.query<{ r: unknown }>(`select to_jsonb(r) as r from public.${q(f.name)}(${args.map((v, i) => `${lit(v)}::${types[i]}`).join(', ')}) as r`)).rows
     await w.db.exec('reset role')
-    const after = await fingerprint(), changed = Object.keys(before).filter((t) => before[t] !== after[t])
+    const after = writes ? await fingerprint() : {}, changed = Object.keys(before).filter((t) => before[t] !== after[t]).map((t) => s.plans[Number(t.slice(1))]!.table)
     const useful = rows.filter(({ r }) => r !== null && r !== false && r !== '' && r !== 0 && !(typeof r === 'object' && Object.values(r as object).every((x) => x === null))).length
     const seen = useful + changed.length
     return { result: seen ? 'allow' : 'deny', detail: [`returned ${useful} row${useful === 1 ? '' : 's'}`, ...(changed.length ? [`changed ${changed.join(', ')}`] : [])].join(', '), seen }
@@ -179,7 +183,10 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
   } catch (e) {
     const { code, message } = e as { code?: string; message: string }
     // Only a permission error is a refusal. Anything else means the probe itself failed.
-    return code === '42501' ? { result: 'deny', detail: message } : { result: 'untested', detail: message }
+    if (code === '42501') return { result: 'deny', detail: message }
+    // Postgres checks row rules before keys, so breaking a key means the rules had already let the row through.
+    if (code === '23503' || code === '23505' || code === '23502') return { result: 'allow', detail: 'permitted, then stopped by a key', seen: 1 }
+    return { result: 'untested', detail: message }
   } finally { await w.db.exec('rollback') }
 }
 

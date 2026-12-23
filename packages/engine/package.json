@@ -7,7 +7,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
-    "./worker": "./src/worker.ts"
+    "./worker": "./src/worker.ts",
+    "./attack": "./src/attack.ts",
+    "./types": "./src/types.ts"
   },
   "scripts": {
     "template": "node scripts-template.mjs",
@@ -16,7 +18,7 @@
   },
   "dependencies": {
     "@babel/parser": "8.1.9",
-    "@electric-sql/pglite": "0.3.14",
+    "@electric-sql/pglite": "0.3.16",
     "fflate": "0.8.4",
     "libpg-query": "17.8.3"
   },
