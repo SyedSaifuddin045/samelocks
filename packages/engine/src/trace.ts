@@ -23,7 +23,8 @@ export class Tracer {
   private file = ''
   private inPolicy = false
 
-  constructor(private cat: Catalog) {}
+  private cat: Catalog
+  constructor(cat: Catalog) { this.cat = cat }
 
   private find(a: string): string {
     let p = this.parent.get(a) ?? a
@@ -106,7 +107,9 @@ export class Tracer {
   private visit(node: Node, scopes: Scope[], wrapped = false): string | undefined {
     if (!node || typeof node !== 'object') return
     if (Array.isArray(node)) { node.forEach((n) => this.visit(n, scopes)); return }
-    const [kind, n] = Object.entries(node)[0] as [string, Node]
+    const entry = Object.entries(node)[0]
+    if (!entry) return
+    const [kind, n] = entry as [string, Node]
     switch (kind) {
       case 'ColumnRef': return this.column(names(n.fields), scopes)
       case 'ParamRef': { const f = scopes.findLast((s) => s.fn)?.fn; return f ? `a:${f.name}.${n.number - 1}` : undefined }
