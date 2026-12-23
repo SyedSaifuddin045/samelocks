@@ -7,7 +7,7 @@ export function readAddress(typed: string): Read {
   if (!s) return { problem: 'empty' }
   s = s.replace(/^git\+/i, '').replace(/^(ssh:\/\/)?git@github\.com[:/]/i, 'https://github.com/').replace(/^git:\/\//i, 'https://')
   // "owner/name", as GitHub itself writes it.
-  if (/^[\w-]+\/[\w.-]+$/.test(s) && !/^(www\.)?[\w-]+\.(com|org|net|io|dev|app)\//i.test(s)) s = `https://github.com/${s}`
+  if (/^[\w-]+\/[\w.-]+(\/tree\/.+)?$/.test(s) && !/^(www\.)?[\w-]+\.(com|org|net|io|dev|app)\//i.test(s)) s = `https://github.com/${s}`
   let u: URL
   try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s.replace(/^\/+/, '')}`) } catch { return { problem: 'not-an-address' } }
   if (!u.hostname.includes('.') || (!u.pathname.replace(/\/+$/, '') && /\s/.test(typed.trim()))) return { problem: 'not-an-address' }
