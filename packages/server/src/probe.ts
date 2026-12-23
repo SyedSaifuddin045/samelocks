@@ -60,7 +60,7 @@ export async function runProbe({ plans, userIds, expected }: ProbePlan, t: Probe
     }
     await Promise.all(ordered.map(async (p) => {
       const row = rows.get(p.table); if (!row) return
-      const col = p.cols.find((c) => !c.generated && !c.identity && !p.pk.includes(c.name) && !ids.has(`${p.table}.${c.name}`) && !p.fks[c.name])!.name
+      const col = p.cols.find((c) => !c.generated && !c.identity && !p.pk.includes(c.name) && !ids.has(`${p.table}.${c.name}`) && !p.fks[c.name])?.name ?? p.pk[0]!
       const same = row[col] ?? value(plans, ids, w, p.table, col, 'fresh')
       for (const person of people) {
         judge(p.table, 'select', person, await call('GET', `/rest/${p.table}?${where(p, row)}`, { jwt: jwt[person] }))

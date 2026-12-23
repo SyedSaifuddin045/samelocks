@@ -2,19 +2,21 @@
  * Compares the simulation with a real Amplify backend running locally.
  * Run from a folder holding amplify.jsonc, after `aws amplifygen3 local run`:
  *   node <repo>/packages/engine/test/live.mts <sample migrations folder> [--accepted]
+ * With --write, puts the generated migrations in ./migrations and stops, ready for `local run`.
  */
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { insertSql, readPlans, rowFor, value } from '../src/attack.ts'
-import { ACTIONS, PEOPLE, cellKey, check, loadTarget, type Cell } from '../src/index.ts'
+import { callArgs, hasAdmin, insertSql, readPlans, rowFor, value } from '../src/attack.ts'
+import { ACTIONS, PEOPLE, cellKey, check, loadTarget, type Cell, type Person } from '../src/index.ts'
 
-const [dir, flag] = process.argv.slice(2)
+const dir = process.argv[2]
 if (!dir) throw new Error('Give the sample migrations folder')
 const files = readdirSync(dir).map((path) => ({ path, sql: readFileSync(join(dir, path), 'utf8') }))
 const first = await check(files)
-const report = flag === '--accepted' ? await check(files, { acceptOwnerPolicies: first.translation.proposals.map((p) => p.table) }) : first
+const report = process.argv.includes('--accepted') ? await check(files, { acceptOwnerPolicies: first.translation.proposals.map((p) => p.table) }) : first
+if (process.argv.includes('--write')) { mkdirSync('migrations', { recursive: true }); for (const f of report.translation.files) writeFileSync(f.path, f.sql); process.exit(0) }
 const userIds = new Set(Object.keys(report.translation.userIds))
 
 const api: string = JSON.parse(readFileSync('amplify.local.json', 'utf8')).local.endpoint.replace(/\/$/, '')
@@ -34,28 +36,38 @@ async function signUp(name: string) {
   return { id: up.json.user.id as string, jwt: token.json.token as string }
 }
 
-const [owner, other] = [await signUp('owner'), await signUp('other')]
-const w = { ids: { owner: owner.id, other: other.id } }
+const [owner, other, admin] = [await signUp('owner'), await signUp('other'), await signUp('admin')]
+const w = { ids: { owner: owner.id, other: other.id, admin: admin.id } }
+const tokens: Record<Person, string | undefined> = { stranger: undefined, owner: owner.jwt, other: other.jwt, admin: admin.jwt }
 const model = await loadTarget(report.translation.files)
-const plans = await readPlans(model); await model.db.close()
+const plans = await readPlans(model)
+const calls = await Promise.all(report.translation.callables.map(async (f) => {
+  const m = (await model.db.query<{ types: string[]; ndef: number }>(`select array(select format_type(t, null) from unnest(proargtypes) t) as types, pronargdefaults as ndef from pg_proc where pronamespace = 'public'::regnamespace and proname = $1`, [f.name])).rows[0]!
+  const args = callArgs({ plans, userIds }, w, f, m.types, m.ndef)
+  return { name: f.name, body: typeof args === 'string' ? null : Object.fromEntries(args.map((v, i) => [f.args[i]!.name, v])) }
+}))
+await model.db.close()
+const people = PEOPLE.filter((p) => p !== 'admin' || hasAdmin(plans, userIds))
 // Parents before children.
 const ordered: typeof plans = []
 const place = (p: (typeof plans)[number]) => { if (ordered.includes(p)) return; for (const f of Object.values(p.fks)) if (f.table !== p.table) place(plans.find((x) => x.table === f.table)!); ordered.push(p) }
 plans.forEach(place)
 const wipe = [...ordered].reverse().map((p) => `delete from public."${p.table}";`).join(' ')
-const fill = ordered.flatMap((p) => (['owner', 'other'] as const).map((who) => `${insertSql(plans, userIds, w, p, who)};`)).join(' ')
+const fill = ordered.flatMap((p) => (people.filter((p) => p !== 'stranger') as ('owner' | 'other' | 'admin')[]).map((who) => `${insertSql(plans, userIds, w, p, who)};`)).join(' ')
 const reset = () => sql(`do $seed$ begin ${wipe} ${fill} end $seed$`)
 
-const result: Record<string, { live: Cell; status: string }> = {}
+const result: Record<string, { live: Cell; status: string; seen?: number }> = {}
 reset()
 for (const p of ordered) {
   const keys = p.pk.length ? p.pk : p.cols.filter((c) => userIds.has(`${p.table}.${c.name}`)).map((c) => c.name)
   const query = keys.map((k) => `${k}=eq.${value(plans, userIds, w, p.table, k, 'owner')}`).join('&')
-  const settable = p.cols.find((c) => !c.generated && c.identity !== 'a' && !keys.includes(c.name) && !userIds.has(`${p.table}.${c.name}`))!
-  for (const action of ACTIONS) for (const person of PEOPLE) {
-    const jwt = person === 'stranger' ? undefined : { owner, other }[person].jwt
+  const settable = p.cols.find((c) => !c.generated && c.identity !== 'a' && !keys.includes(c.name) && !userIds.has(`${p.table}.${c.name}`)) ?? p.cols.find((c) => !c.generated && c.identity !== 'a')!
+  for (const action of ACTIONS) for (const person of people) {
+    const jwt = tokens[person]
     const oneEach = keys.every((k) => userIds.has(`${p.table}.${k}`))
-    if (action === 'insert' && oneEach) sql(`delete from public."${p.table}" where ${keys.map((k) => `"${k}" = '${owner.id}'`).join(' and ')}`)
+    // Clear the owner's row first: Amplify answers 409 both for a duplicate and for a refusal.
+    const referenced = plans.some((x) => Object.values(x.fks).some((f) => f.table === p.table)), clear = action === 'insert' && (oneEach || !referenced)
+    if (clear) sql(oneEach ? `do $wipe$ begin ${wipe} end $wipe$` : `delete from public."${p.table}" where ${keys.map((k) => `"${k}" = '${value(plans, userIds, w, p.table, k, 'owner')}'`).join(' and ')}`)
     const r = await ({
       select: () => call('GET', `/rest/${p.table}?${query}`, { jwt }),
       insert: () => call('POST', `/rest/${p.table}`, { jwt, prefer: 'return=minimal', body: rowFor(plans, userIds, w, p, 'fresh') }),
@@ -66,19 +78,31 @@ for (const p of ordered) {
     const ok = r.status < 300 && (action === 'insert' || (Array.isArray(r.json) && r.json.length > 0))
     const refused = r.status === 401 || r.status === 403 || (r.status < 300 && !ok) || (r.status === 409 && code === 'WRITE_CONFLICT') || code === '42501'
     result[cellKey(p.table, action, person)] = { live: ok ? 'allow' : refused ? 'deny' : 'untested', status: `${r.status} ${code || (Array.isArray(r.json) ? `${r.json.length} rows` : '')}`.trim() }
-    if ((ok && (action === 'delete' || action === 'insert')) || (action === 'insert' && oneEach)) reset()
+    if ((ok && (action === 'delete' || action === 'insert')) || clear) reset()
   }
 }
 
-const keys = Object.keys(report.target)
-const wrong = keys.filter((k) => result[k]?.live !== report.target[k]!.result)
-console.log(`${keys.length - wrong.length}/${keys.length} match the simulation; ${keys.filter((k) => report.source[k]!.result === 'deny' && result[k]?.live === 'allow').length} looser than the original`)
-for (const k of wrong) console.log(`  ${k}: simulated ${report.target[k]!.result}, Amplify ${result[k]?.live} (${result[k]?.status})`)
+for (const view of [...new Set(Object.keys(report.target).filter((k) => k.includes('.view.')).map((k) => k.split('.view.')[0]!))]) for (const person of people) {
+  const r = await call('GET', `/rest/${view}`, { jwt: tokens[person] }), n = Array.isArray(r.json) ? r.json.length : 0
+  result[cellKey(view, 'view', person)] = { live: r.status < 300 ? (n ? 'allow' : 'deny') : [401, 403].includes(r.status) ? 'deny' : 'untested', status: `${r.status} ${n} rows`, seen: n }
+}
+for (const f of calls) for (const person of people) {
+  if (!f.body) { result[cellKey(f.name, 'call', person)] = { live: 'untested', status: 'no arguments' }; continue }
+  const r = await call('POST', `/rest/rpc/${f.name}`, { jwt: tokens[person], body: f.body }), list = (Array.isArray(r.json) ? r.json : [r.json]).filter((x) => x !== null && x !== false && x !== 0 && x !== '')
+  result[cellKey(f.name, 'call', person)] = { live: r.status < 300 ? (list.length ? 'allow' : 'deny') : [401, 403].includes(r.status) ? 'deny' : 'untested', status: `${r.status} ${JSON.stringify(r.json).slice(0, 40)}` }
+}
 
+const keys = Object.keys(report.target)
+const wrong = keys.filter((k) => result[k]?.live !== report.target[k]!.result || (result[k]?.seen !== undefined && report.target[k]!.result !== 'untested' && result[k]!.seen !== (report.target[k]!.seen ?? 0)))
+console.log(`${keys.length - wrong.length}/${keys.length} match the simulation; ${keys.filter((k) => report.source[k]!.result === 'deny' && result[k]?.live === 'allow').length} looser than the original`)
+for (const k of wrong) console.log(`  ${k}: simulated ${report.target[k]!.result} (${report.target[k]!.detail}), Amplify ${result[k]?.live} (${result[k]?.status})`)
+
+if (report.translation.signup) {
 // The signup step that replaces the trigger, as a brand-new user.
 const dana = await signUp('dana'), rpc = '/rest/rpc/complete_signup', body = { _meta: { full_name: 'Dana' } }
 const steps = [await call('POST', rpc, { body }), await call('POST', rpc, { body, jwt: dana.jwt }), await call('POST', rpc, { body, jwt: dana.jwt })].map((r) => r.status)
 const profile = await call('GET', `/rest/profiles?id=eq.${dana.id}`, { jwt: dana.jwt })
 console.log(`complete_signup: stranger ${steps[0]}, first call ${steps[1]}, second call ${steps[2]}, profile rows ${profile.json.length}, name ${profile.json[0]?.full_name}`)
-writeFileSync(`live${flag ?? ''}.json`, JSON.stringify(result, null, 1))
+}
+writeFileSync('live.json', JSON.stringify(result, null, 1))
 process.exitCode = wrong.length ? 1 : 0
