@@ -2,7 +2,7 @@ import { ACTIONS, PEOPLE, cellKey, type Action, type Cell, type Grid, type Perso
 import type { World } from './simulate.ts'
 
 interface Col { table: string; name: string; type: string; category: string; nullable: boolean; has_default: boolean; identity: string; generated: string; labels: string[] | null }
-interface Plan { table: string; cols: Col[]; pk: string[]; fks: Record<string, { table: string; column: string }>; checks: Record<string, string> }
+export interface Plan { table: string; cols: Col[]; pk: string[]; fks: Record<string, { table: string; column: string }>; checks: Record<string, string> }
 
 const q = (s: string) => `"${s.replaceAll('"', '""')}"`
 const lit = (v: string | null) => (v === null ? 'null' : `'${v.replaceAll("'", "''")}'`)
@@ -33,7 +33,7 @@ export async function readPlans(w: World): Promise<Plan[]> {
 }
 
 /** A believable value for a column. Both databases get the same ones, apart from user IDs. `who` picks whose row it is. */
-function value(plans: Plan[], userIds: Set<string>, w: World, table: string, name: string, who: 'owner' | 'other' | 'fresh', depth = 0): string | null | undefined {
+export function value(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, table: string, name: string, who: 'owner' | 'other' | 'fresh', depth = 0): string | null | undefined {
   const plan = plans.find((p) => p.table === table), c = plan?.cols.find((x) => x.name === name)
   if (!plan || !c) return undefined
   if (userIds.has(`${table}.${name}`)) return w.ids[who === 'other' ? 'other' : 'owner']
@@ -53,8 +53,9 @@ function value(plans: Plan[], userIds: Set<string>, w: World, table: string, nam
   return c.nullable ? null : undefined
 }
 
-function insertSql(plans: Plan[], userIds: Set<string>, w: World, plan: Plan, who: 'owner' | 'other' | 'fresh'): string | null {
-  const cols: string[] = [], vals: string[] = []
+/** The columns and values of one row, or null when no valid row can be invented. */
+export function rowFor(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, plan: Plan, who: 'owner' | 'other' | 'fresh'): Record<string, string | null> | null {
+  const row: Record<string, string | null> = {}
   for (const c of plan.cols) {
     if (c.generated) continue
     const isUser = userIds.has(`${plan.table}.${c.name}`)
@@ -62,9 +63,14 @@ function insertSql(plans: Plan[], userIds: Set<string>, w: World, plan: Plan, wh
     if (c.has_default && !isUser && !plan.pk.includes(c.name) && !plan.fks[c.name]) continue
     const v = value(plans, userIds, w, plan.table, c.name, who)
     if (v === undefined) return null
-    cols.push(q(c.name)); vals.push(lit(v))
+    row[c.name] = v
   }
-  return cols.length ? `insert into public.${q(plan.table)} (${cols.join(', ')}) ${who === 'fresh' ? '' : 'overriding system value '}values (${vals.join(', ')})` : null
+  return Object.keys(row).length ? row : null
+}
+
+export function insertSql(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, plan: Plan, who: 'owner' | 'other' | 'fresh'): string | null {
+  const row = rowFor(plans, userIds, w, plan, who)
+  return row && `insert into public.${q(plan.table)} (${Object.keys(row).map(q).join(', ')}) ${who === 'fresh' ? '' : 'overriding system value '}values (${Object.values(row).map(lit).join(', ')})`
 }
 
 export interface Prepared { plans: Plan[]; userIds: Set<string>; unseeded: Map<string, string> }

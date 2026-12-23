@@ -1,0 +1,84 @@
+/**
+ * Compares the simulation with a real Amplify backend running locally.
+ * Run from a folder holding amplify.jsonc, after `aws amplifygen3 local run`:
+ *   node <repo>/packages/engine/test/live.mts <sample migrations folder> [--accepted]
+ */
+import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { insertSql, readPlans, rowFor, value } from '../src/attack.ts'
+import { ACTIONS, PEOPLE, cellKey, check, loadTarget, type Cell } from '../src/index.ts'
+
+const [dir, flag] = process.argv.slice(2)
+if (!dir) throw new Error('Give the sample migrations folder')
+const files = readdirSync(dir).map((path) => ({ path, sql: readFileSync(join(dir, path), 'utf8') }))
+const first = await check(files)
+const report = flag === '--accepted' ? await check(files, { acceptOwnerPolicies: first.translation.proposals.map((p) => p.table) }) : first
+const userIds = new Set(Object.keys(report.translation.userIds))
+
+const api: string = JSON.parse(readFileSync('amplify.local.json', 'utf8')).local.endpoint.replace(/\/$/, '')
+const sql = (q: string) => execFileSync('aws', ['amplifygen3', 'local', 'db', 'query', q, '--output', 'json'], { encoding: 'utf8' })
+async function call(method: string, path: string, o: { body?: unknown; jwt?: string; cookie?: string; prefer?: string } = {}) {
+  const r = await fetch(api + path, { method, headers: { apikey: 'hpk_v1.local', 'content-type': 'application/json', Origin: api, Prefer: o.prefer ?? 'return=representation', ...(o.jwt && { Authorization: `Bearer ${o.jwt}` }), ...(o.cookie && { cookie: o.cookie }) }, ...(o.body !== undefined && { body: JSON.stringify(o.body) }) })
+  const text = await r.text()
+  let json: any = text; try { json = JSON.parse(text) } catch { /* not JSON */ }
+  return { status: r.status, json, cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }
+}
+async function signUp(name: string) {
+  const login = { email: `${name}-${randomBytes(3).toString('hex')}@example.com`, password: randomBytes(18).toString('base64url') }
+  const up = await call('POST', '/auth/sign-up/email', { body: { ...login, name } })
+  const session = await call('POST', '/auth/sign-in/email', { body: login })
+  const token = await call('GET', '/auth/token', { cookie: session.cookie })
+  if (!token.json?.token) throw new Error(`Sign-up failed: ${up.status} ${session.status} ${token.status}`)
+  return { id: up.json.user.id as string, jwt: token.json.token as string }
+}
+
+const [owner, other] = [await signUp('owner'), await signUp('other')]
+const w = { ids: { owner: owner.id, other: other.id } }
+const model = await loadTarget(report.translation.files)
+const plans = await readPlans(model); await model.db.close()
+// Parents before children.
+const ordered: typeof plans = []
+const place = (p: (typeof plans)[number]) => { if (ordered.includes(p)) return; for (const f of Object.values(p.fks)) if (f.table !== p.table) place(plans.find((x) => x.table === f.table)!); ordered.push(p) }
+plans.forEach(place)
+const wipe = [...ordered].reverse().map((p) => `delete from public."${p.table}";`).join(' ')
+const fill = ordered.flatMap((p) => (['owner', 'other'] as const).map((who) => `${insertSql(plans, userIds, w, p, who)};`)).join(' ')
+const reset = () => sql(`do $seed$ begin ${wipe} ${fill} end $seed$`)
+
+const result: Record<string, { live: Cell; status: string }> = {}
+reset()
+for (const p of ordered) {
+  const keys = p.pk.length ? p.pk : p.cols.filter((c) => userIds.has(`${p.table}.${c.name}`)).map((c) => c.name)
+  const query = keys.map((k) => `${k}=eq.${value(plans, userIds, w, p.table, k, 'owner')}`).join('&')
+  const settable = p.cols.find((c) => !c.generated && c.identity !== 'a' && !keys.includes(c.name) && !userIds.has(`${p.table}.${c.name}`))!
+  for (const action of ACTIONS) for (const person of PEOPLE) {
+    const jwt = person === 'stranger' ? undefined : { owner, other }[person].jwt
+    const oneEach = keys.every((k) => userIds.has(`${p.table}.${k}`))
+    if (action === 'insert' && oneEach) sql(`delete from public."${p.table}" where ${keys.map((k) => `"${k}" = '${owner.id}'`).join(' and ')}`)
+    const r = await ({
+      select: () => call('GET', `/rest/${p.table}?${query}`, { jwt }),
+      insert: () => call('POST', `/rest/${p.table}`, { jwt, prefer: 'return=minimal', body: rowFor(plans, userIds, w, p, 'fresh') }),
+      update: () => call('PATCH', `/rest/${p.table}?${query}`, { jwt, body: { [settable.name]: value(plans, userIds, w, p.table, settable.name, 'owner') } }),
+      delete: () => call('DELETE', `/rest/${p.table}?${query}`, { jwt }),
+    }[action])()
+    const code = r.json?.code ?? ''
+    const ok = r.status < 300 && (action === 'insert' || (Array.isArray(r.json) && r.json.length > 0))
+    const refused = r.status === 401 || r.status === 403 || (r.status < 300 && !ok) || (r.status === 409 && code === 'WRITE_CONFLICT') || code === '42501'
+    result[cellKey(p.table, action, person)] = { live: ok ? 'allow' : refused ? 'deny' : 'untested', status: `${r.status} ${code || (Array.isArray(r.json) ? `${r.json.length} rows` : '')}`.trim() }
+    if ((ok && (action === 'delete' || action === 'insert')) || (action === 'insert' && oneEach)) reset()
+  }
+}
+
+const keys = Object.keys(report.target)
+const wrong = keys.filter((k) => result[k]?.live !== report.target[k]!.result)
+console.log(`${keys.length - wrong.length}/${keys.length} match the simulation; ${keys.filter((k) => report.source[k]!.result === 'deny' && result[k]?.live === 'allow').length} looser than the original`)
+for (const k of wrong) console.log(`  ${k}: simulated ${report.target[k]!.result}, Amplify ${result[k]?.live} (${result[k]?.status})`)
+
+// The signup step that replaces the trigger, as a brand-new user.
+const dana = await signUp('dana'), rpc = '/rest/rpc/complete_signup', body = { _meta: { full_name: 'Dana' } }
+const steps = [await call('POST', rpc, { body }), await call('POST', rpc, { body, jwt: dana.jwt }), await call('POST', rpc, { body, jwt: dana.jwt })].map((r) => r.status)
+const profile = await call('GET', `/rest/profiles?id=eq.${dana.id}`, { jwt: dana.jwt })
+console.log(`complete_signup: stranger ${steps[0]}, first call ${steps[1]}, second call ${steps[2]}, profile rows ${profile.json.length}, name ${profile.json[0]?.full_name}`)
+writeFileSync(`live${flag ?? ''}.json`, JSON.stringify(result, null, 1))
+process.exitCode = wrong.length ? 1 : 0
