@@ -16,6 +16,19 @@ The changes included a rule open to everyone, a helper function that always says
 
 **The leak the attack alone misses is real.** With a rule sharing finished jobs, another user read 0 of the owner's jobs while the job was quoted, and 1 once it was done. The attack showed no difference. The new check flagged the rule.
 
+## Making yourself an admin
+
+A test app with five role tables, some safe and some not, and the team roles sample were moved and attacked on two local backends.
+
+| App | Permissions matching |
+|---|---|
+| Role test app | 95 of 95 |
+| Team roles | 83 of 83 |
+
+- All three attempts matched on every role table, including a trigger that quietly undoes the change.
+- **The move itself can open a hole.** On Amplify, a new user added their own profile with `role: admin` and got `201 Created`. On our Supabase simulation the same attempt is refused, because the row already exists. SameLocks marks it *Looser* and refuses the download.
+- 30 of the 32 public repos below could be read again. Three were flagged. We read their rules by hand: two were real holes, and one was a false alarm, a job title stored in `target_role`. That name no longer counts.
+
 ## In a browser
 
 A Vite build in the Chromium browser inside the Claude desktop app. The first check took 0.7 to 0.9 seconds per sample, and testing a change took 0.7 seconds. A change containing an endless loop was stopped at its time limit.
@@ -35,7 +48,7 @@ Across the 30: 323 tables, views and functions, of which 127 were *unknown*. We 
 
 ## Do the tests notice mistakes?
 
-47 new tests. We broke the code on purpose in several ways, in scratch copies. Two breaks went unnoticed at first. One of them led us to a design flaw with tables that name two people, now fixed. Both are now caught.
+62 new tests. We broke the code on purpose in several ways, in scratch copies. Two breaks went unnoticed at first. One of them led us to a design flaw with tables that name two people, now fixed. Both are now caught. Four breaks to the self-promotion check were all caught.
 
 ## Not covered
 

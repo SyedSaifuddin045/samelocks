@@ -20,10 +20,13 @@ export interface Translation {
 export const ACTIONS = ['select', 'insert', 'update', 'delete'] as const
 /** `admin` is played only when the app has a way to mark one: a role table, a role column or an is_admin flag. */
 export const PEOPLE = ['stranger', 'owner', 'other', 'admin'] as const
+/** How an ordinary user might make themselves an admin. Tried only on tables with a role or admin column. */
+export const PROMOTIONS = ['self-update', 'self-insert', 'self-signup'] as const
+export type Promotion = (typeof PROMOTIONS)[number]
 export type Action = (typeof ACTIONS)[number]
 export type Person = (typeof PEOPLE)[number]
 export type Cell = 'allow' | 'deny' | 'untested'
 /** `seen` counts rows returned or changed, so one more row leaking counts as looser even when both sides allow. */
 export type Grid = Record<string, { result: Cell; detail: string; seen?: number }>
 export type Verdict = 'same' | 'stricter' | 'looser' | 'untested'
-export const cellKey = (thing: string, action: Action | 'view' | 'call', person: Person) => `${thing}.${action}.${person}`
+export const cellKey = (thing: string, action: Action | Promotion | 'view' | 'call', person: Person) => `${thing}.${action}.${person}`

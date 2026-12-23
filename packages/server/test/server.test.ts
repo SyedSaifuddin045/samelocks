@@ -42,6 +42,8 @@ const good = { source: { kind: 'sample', name: 'crewboard', commit: null }, verd
 describe('saved results', () => {
   it('refuses anything malformed, and drops extra fields', () => {
     expect(readReceipt({ ...good, note: '<script>' })).toEqual(good)
+    const raised = { ...good, verdicts: { 'profiles.self-update.other': 'same', 'profiles.self-insert.other': 'same', 'profiles.self-signup.other': 'same' } }
+    expect(readReceipt(raised)).toEqual(raised)
     for (const bad of [null, [], {}, { ...good, source: { kind: 'repo', name: 'https://evil' } }, { ...good, verdicts: {} }, { ...good, verdicts: { '<b>.select.owner': 'same' } }, { ...good, verdicts: { 'a.select.owner': 'fine' } }, { ...good, checklist: { ...good.checklist, carried: -1 } }]) expect(() => readReceipt(bad)).toThrow()
   })
   it('never records a pass that the grid contradicts', () => { for (const v of ['looser', 'untested']) expect(readReceipt({ ...good, verdicts: { 'a.select.owner': v } }).passed).toBe(false) })

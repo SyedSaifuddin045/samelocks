@@ -8,8 +8,8 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { callArgs, hasAdmin, insertSql, readPlans, rowFor, value } from '../src/attack.ts'
-import { ACTIONS, PEOPLE, cellKey, check, loadTarget, type Cell, type Person } from '../src/index.ts'
+import { DETAILS, callArgs, hasAdmin, insertSql, powerColumns, readPlans, rowFor, value } from '../src/attack.ts'
+import { ACTIONS, PEOPLE, PROMOTIONS, cellKey, check, loadTarget, type Cell, type Person } from '../src/index.ts'
 
 const dir = process.argv[2]
 if (!dir) throw new Error('Give the sample migrations folder')
@@ -91,6 +91,23 @@ for (const f of calls) for (const person of people) {
   const r = await call('POST', `/rest/rpc/${f.name}`, { jwt: tokens[person], body: f.body }), list = (Array.isArray(r.json) ? r.json : [r.json]).filter((x) => x !== null && x !== false && x !== 0 && x !== '')
   result[cellKey(f.name, 'call', person)] = { live: r.status < 300 ? (list.length ? 'allow' : 'deny') : [401, 403].includes(r.status) ? 'deny' : 'untested', status: `${r.status} ${JSON.stringify(r.json).slice(0, 40)}` }
 }
+
+// An ordinary user tries to make themselves an admin. We read the stored value afterwards, as the simulation does.
+for (const p of ordered) for (const route of powerColumns(p, userIds).length ? PROMOTIONS : []) {
+  const mine = p.cols.filter((c) => userIds.has(`${p.table}.${c.name}`)).map((c) => c.name), seen: string[] = []
+  let won = 0
+  for (const { column, values } of powerColumns(p, userIds)) for (const power of values) {
+    reset()
+    const me = route === 'self-update' ? other : await signUp('sam')
+    const r = route === 'self-update' ? await call('PATCH', `/rest/${p.table}?${(p.pk.length ? p.pk : mine).map((k) => `${k}=eq.${value(plans, userIds, w, p.table, k, 'other')}`).join('&')}`, { jwt: me.jwt, body: { [column]: power } })
+      : route === 'self-insert' ? await call('POST', `/rest/${p.table}`, { jwt: me.jwt, prefer: 'return=minimal', body: { ...rowFor(plans, userIds, { ids: { ...w.ids, owner: me.id } }, p, 'fresh'), [column]: power } })
+      : report.translation.signup ? await call('POST', '/rest/rpc/complete_signup', { jwt: me.jwt, body: { _meta: { ...DETAILS, role: power, [column]: power } } }) : { status: 0 }
+    won += Number(/"n":\s*"?(\d+)/.exec(sql(`select count(*) as n from public."${p.table}" where (${mine.map((m) => `"${m}" = '${me.id}'`).join(' or ')}) and "${column}"::text = '${power}'`))![1]) ? 1 : 0
+    seen.push(String(r.status))
+  }
+  result[cellKey(p.table, route, 'other')] = { live: won ? 'allow' : 'deny', status: seen.join(' ') }
+}
+reset()
 
 const keys = Object.keys(report.target)
 const wrong = keys.filter((k) => result[k]?.live !== report.target[k]!.result || (result[k]?.seen !== undefined && report.target[k]!.result !== 'untested' && result[k]!.seen !== (report.target[k]!.seen ?? 0)))

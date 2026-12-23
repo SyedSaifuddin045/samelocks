@@ -6,7 +6,7 @@ import { loadTarget, type LoadError, type World } from './simulate.ts'
 import { parseFile } from './sql.ts'
 import { Tracer } from './trace.ts'
 import { USER_ID_NAMES } from './translate.ts'
-import { cellKey, type Callable, type Grid, type Translation, type Verdict } from './types.ts'
+import { PROMOTIONS, cellKey, type Callable, type Grid, type Translation, type Verdict } from './types.ts'
 
 /**
  * Tests one new migration for an app SameLocks has already translated: attack it
@@ -18,7 +18,7 @@ export type ChangeVerdict = Verdict | 'new' | 'removed'
 export interface ChangeNote { what: string; why: string }
 export interface ChangeReport {
   /**
-   * opens: someone gets in who could not before, or a new table has no row rules.
+   * opens: someone gets in who could not before, a new table has no row rules, or people can give themselves a powerful role.
    * review: nobody new got in with our rows, but something needs a person to look.
    * untested: part of it could not be tested. failed: it did not run, so nothing was compared.
    * clear: everything was tested and nobody new got in.
@@ -90,6 +90,10 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
     const thing = (key: string) => key.split('.').slice(0, -2).join('.')
     const verdicts = Object.fromEntries(Object.entries(compare(before, after)).map(([k, v]): [string, ChangeVerdict] => {
       const [w, n] = [was.kinds.get(thing(k)), is.kinds.get(thing(k))]
+      // The first role column on a table has no "before". Nobody could gain power there, so gaining it now is new.
+      if (w && n && !before[k] && after[k] && PROMOTIONS.some((p) => k.endsWith(`.${p}.other`))) return [k, after[k].result === 'allow' ? 'looser' : after[k].result === 'deny' ? 'new' : 'untested']
+      // Likewise nobody was an admin before the first role column. `explain` says what admins may do that others may not.
+      if (w && n && !before[k] && after[k] && k.endsWith('.admin') && after[k].result !== 'untested') return [k, 'new']
       return [k, !n ? 'removed' : !w || w !== n ? 'new' : v]
     }))
     const added = expose(is, after, now, true, new Set([...is.kinds].filter(([n, k]) => was.kinds.get(n) !== k).map(([n]) => n)))
@@ -99,7 +103,7 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
       if (s.kind === 'DoStmt') notes.push({ what: `line ${s.line}: DO block`, why: 'We tested its result on empty tables. With real rows it may do something else.' })
     }
     const all = Object.values(verdicts)
-    const outcome = all.includes('looser') || added.some((e) => e.level === 'unlocked') ? 'opens'
+    const outcome = all.includes('looser') || added.some((e) => ['unlocked', 'promotable'].includes(e.level)) ? 'opens'
       : notes.length || added.some((e) => ['public', 'shared', 'conditional'].includes(e.level)) ? 'review'
       : all.includes('untested') || !all.length || added.some((e) => e.level === 'unknown') ? 'untested' : 'clear'
     return { outcome, before, after, verdicts, added, notes, errors: [] }
@@ -112,6 +116,8 @@ function explain(was: Facts, is: Facts, after: Grid, verdicts: Record<string, Ch
   const id = (o: Facts['openings'][number]) => `${o.id} ${o.action} ${o.person}`, old = new Set(was.openings.map(id))
   const byRule = new Map<string, Set<string>>()
   for (const o of unsettled(is.openings, after)) if (!old.has(id(o)) && was.kinds.has(o.table)) { const k = `rule "${o.rule}" on ${o.table}`; byRule.set(k, (byRule.get(k) ?? new Set()).add(o.person === 'stranger' ? 'signed-out visitors' : 'other signed-in users')) }
+  const powers = Object.keys(after).filter((k) => k.endsWith('.admin') && verdicts[k] === 'new' && was.kinds.has(k.split('.').slice(0, -2).join('.')) && after[k]!.result === 'allow' && after[k.replace(/admin$/, 'other')]?.result !== 'allow')
+  if (powers.length) notes.push({ what: 'admins', why: `This change introduces admins, who can do things other users cannot: ${powers.map((k) => k.replace(/\.admin$/, '')).join(', ')}.` })
   for (const [what, who] of byRule) notes.push({ what, why: `It is not limited to the one person who owns the row. Our test rows did not trigger it for ${[...who].join(' or ')}, but other rows might.` })
   // Our test rows name the owner in every column, so letting in a second named person looks like no change.
   const seat = (n: Facts['named'][number]) => `${n.table} ${n.action} ${n.column}`, seats = new Set(was.named.map(seat)), newSeats = new Map<string, Set<string>>()

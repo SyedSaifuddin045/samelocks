@@ -1,4 +1,4 @@
-import { ACTIONS, PEOPLE, cellKey, type Action, type Callable, type Cell, type Grid, type Person, type Verdict } from './types.ts'
+import { ACTIONS, PEOPLE, PROMOTIONS, cellKey, type Action, type Callable, type Cell, type Grid, type Person, type Promotion, type Verdict } from './types.ts'
 import type { World } from './simulate.ts'
 
 interface Col { table: string; name: string; type: string; category: string; nullable: boolean; has_default: boolean; identity: string; generated: string; labels: string[] | null }
@@ -192,6 +192,98 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
   } finally { await w.db.exec('rollback') }
 }
 
+/** Columns that give their holder power, with the values worth trying to grab. */
+export function powerColumns(plan: Plan, userIds: Set<string>): { column: string; values: string[] }[] {
+  if (!plan.cols.some((c) => userIds.has(`${plan.table}.${c.name}`))) return []
+  return plan.cols.flatMap((c) => {
+    if (c.generated || userIds.has(`${plan.table}.${c.name}`)) return []
+    if (c.category === 'B') return /^(is_?)?(super_?)?(admin|user_?admin|superuser|staff|moderator)$/i.test(c.name) ? [{ column: c.name, values: ['true'] }] : []
+    if (!(c.labels || c.category === 'S') || !/^(\w+_)?role$|^(user|account)_type$|^access_level$/i.test(c.name)) return []
+    const known = c.labels ?? plan.roleOptions?.[c.name]
+    // With no list of allowed values, `target_role` may be a job title. Only names that clearly mean access count.
+    if (!known && !/^((user|app|account|member|team|org|organization|workspace|system|global|site)_)?role$|_type$|_level$/i.test(c.name)) return []
+    const values = known ? known.filter((o) => POWER.test(o)) : ['admin', 'owner']
+    return values.length ? [{ column: c.name, values }] : []
+  })
+}
+
+/** Someone who has just signed up. Not one of the seeded people, whose rows were put there for them. */
+export const newcomer = (w: Pick<World, 'ids'>) => `${w.ids.other.slice(0, -1)}d`
+export const DETAILS = { full_name: 'Sam Sample', name: 'Sam Sample', first_name: 'Sam', last_name: 'Sample', username: 'sam', user_name: 'sam', display_name: 'Sam', avatar_url: 'a.png', company_name: 'Sample', phone: '1' }
+
+/** Creates the account the way each platform does. Supabase runs the signup trigger; Amplify runs nothing until the app asks. */
+async function signUp(w: World, meta: Record<string, string>, quiet = false) {
+  const id = lit(newcomer(w)), email = lit('newcomer@example.com')
+  if (quiet) await w.db.exec('set local session_replication_role = replica')
+  await w.db.exec(w.kind === 'supabase' ? `insert into auth.users (id, email, raw_user_meta_data) values (${id}, ${email}, ${lit(JSON.stringify(meta))})` : `insert into auth."user" (id, email) values (${id}, ${email})`)
+  if (quiet) await w.db.exec('set local session_replication_role = origin')
+}
+const actAs = (w: World, uid: string) => w.db.exec(`select set_config('request.uid', ${lit(uid)}, true), set_config('request.role', 'authenticated', true), set_config('request.email', 'someone@example.com', true); set local role authenticated`)
+
+/**
+ * An ordinary signed-in user tries to give themselves power: by changing their
+ * own row, by adding a row for themselves, or by asking for it at sign-up.
+ * We look at the stored value afterwards, because a trigger may quietly undo it.
+ */
+async function promote(w: World, s: Prepared, plan: Plan, route: Promotion): Promise<Grid[string]> {
+  const table = `public.${q(plan.table)}`, mine = plan.cols.filter((c) => s.userIds.has(`${plan.table}.${c.name}`)).map((c) => c.name)
+  const tries = powerColumns(plan, s.userIds).flatMap((p) => p.values.map((value) => ({ column: p.column, value })))
+  const holds = async (uid: string, column: string, value: string) => (await w.db.query(`select 1 from ${table} where (${mine.map((m) => `${q(m)}::text = ${lit(uid)}`).join(' or ')}) and ${q(column)}::text = ${lit(value)}`)).rows.length > 0
+  /** Runs one attempt and rolls it back. True means the power was really gained. */
+  const attempt = async (fn: () => Promise<boolean>): Promise<{ won?: boolean; code?: string; message?: string; keyed?: boolean }> => {
+    await w.db.exec('begin')
+    try { return { won: await fn() } } catch (e) {
+      const { code, message, routine, where } = e as { code?: string; message: string; routine?: string; where?: string }
+      return { code, message, keyed: !where && routine === 'ri_ReportViolation' }
+    } finally { await w.db.exec('rollback') }
+  }
+  const won: string[] = [], unclear: string[] = []
+  for (const { column, value: power } of tries) {
+    const label = `${column} = ${power}`
+    if (route === 'self-update') {
+      const me = w.ids.other, at = `${(plan.pk.length ? plan.pk : mine).map((k) => `${q(k)} = ${lit(valueFor(k))}`).join(' and ')}`
+      const set = (v: string) => async () => { await actAs(w, me); await w.db.query(`update ${table} set ${q(column)} = ${v} where ${at}`); await w.db.exec('reset role'); return holds(me, column, power) }
+      const r = await attempt(set(lit(power)))
+      if (r.won) won.push(label)
+      // A trigger that raises an error is a refusal, but only if it lets an ordinary save through.
+      else if (r.won === undefined && r.code !== '42501' && !(r.code === 'P0001' && (await attempt(set(q(column)))).won !== undefined)) unclear.push(r.message!)
+    } else if (route === 'self-insert') {
+      const me = newcomer(w), row = rowFor(s.plans, s.userIds, { ids: { ...w.ids, owner: me } }, plan, 'fresh')
+      if (!row) { unclear.push('could not invent a valid row'); continue }
+      const all = { ...row, [column]: power }
+      const add = (quiet: boolean) => async () => {
+        await signUp(w, DETAILS, quiet); await actAs(w, me)
+        await w.db.query(`insert into ${table} (${Object.keys(all).map(q).join(', ')}) values (${Object.values(all).map(lit).join(', ')})`)
+        await w.db.exec('reset role'); return holds(me, column, power)
+      }
+      let r = await attempt(add(false))
+      if (r.won || r.keyed) { won.push(label); continue }
+      // 23505: sign-up already made their row, so there is no second one to add.
+      if (r.won === false || r.code === '42501' || r.code === '23505') continue
+      // Sign-up itself may have failed with our made-up details. Without it, a refusal still counts, but success would not.
+      const why = r.message!; r = await attempt(add(true))
+      if (r.won !== false && r.code !== '42501') unclear.push(why)
+    } else {
+      const me = newcomer(w), join = (meta: Record<string, string>) => async () => {
+        await signUp(w, meta)
+        if (w.kind === 'amplify') {
+          if (!(await w.db.query<{ f: string | null }>(`select to_regprocedure('public.complete_signup(jsonb)')::text as f`)).rows[0]!.f) return false
+          await actAs(w, me); await w.db.query(`select public.complete_signup(${lit(JSON.stringify(meta))}::jsonb)`); await w.db.exec('reset role')
+        }
+        return holds(me, column, power)
+      }
+      const plain = await attempt(join(DETAILS)), asked = await attempt(join({ ...DETAILS, role: power, [column]: power }))
+      // Everyone may start with power, for example as owner of their own team. Only power they asked for counts.
+      if (plain.won === undefined) unclear.push(plain.message!)
+      else if (!plain.won && asked.won) won.push(label)
+    }
+  }
+  if (won.length) return { result: 'allow', detail: `gained ${won.join(', ')}`, seen: won.length }
+  return unclear.length ? { result: 'untested', detail: unclear[0]! } : { result: 'deny', detail: 'no power gained' }
+
+  function valueFor(k: string) { return value(s.plans, s.userIds, w, plan.table, k, 'other') ?? null }
+}
+
 export async function attack(w: World, userIds: Set<string>, callables: Callable[] = [], onCell?: (key: string, cell: Grid[string]) => void): Promise<Grid> {
   const s = await seed(w, userIds), grid: Grid = {}
   const put = (key: string, cell: Grid[string]) => { grid[key] = cell; onCell?.(key, cell) }
@@ -199,6 +291,10 @@ export async function attack(w: World, userIds: Set<string>, callables: Callable
   for (const plan of s.plans) for (const action of ACTIONS) for (const person of people) {
     const why = s.unseeded.get(plan.table)
     put(cellKey(plan.table, action, person), why ? { result: 'untested', detail: why } : await probe(w, s, plan, action, person))
+  }
+  for (const plan of s.plans) if (powerColumns(plan, userIds).length) for (const route of PROMOTIONS) {
+    const why = s.unseeded.get(plan.table)
+    put(cellKey(plan.table, route, 'other'), why ? { result: 'untested', detail: why } : await promote(w, s, plan, route))
   }
   const views = (await w.db.query<{ name: string }>(`select relname as name from pg_class where relnamespace = 'public'::regnamespace and relkind in ('v', 'm') order by 1`)).rows
   for (const { name } of views) for (const person of people) put(cellKey(name, 'view', person), await probeView(w, name, person))

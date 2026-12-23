@@ -1,7 +1,7 @@
 import { loadModule } from 'libpg-query'
 import { fnName, names, parseSnippet, type Node } from './sql.ts'
 import type { World } from './simulate.ts'
-import { ACTIONS, cellKey, type Action, type Callable, type Grid } from './types.ts'
+import { ACTIONS, PROMOTIONS, cellKey, type Action, type Callable, type Grid } from './types.ts'
 
 /**
  * Who can get in, for one version of an app.
@@ -13,6 +13,8 @@ import { ACTIONS, cellKey, type Action, type Callable, type Grid } from './types
 export type Level =
   /** Row rules were never turned on, and strangers or any signed-in user get in. */
   | 'unlocked'
+  /** An ordinary user can give themselves a powerful role here, such as admin. */
+  | 'promotable'
   /** A stranger gets in through a rule or a grant. May be meant. */
   | 'public'
   /** Any signed-in user reaches rows that are not theirs. May be meant. */
@@ -27,6 +29,8 @@ export interface Exposure {
   name: string; kind: 'table' | 'view' | 'function'; level: Level
   /** What each person managed to do to the owner's data. */
   stranger: string[]; other: string[]
+  /** How an ordinary user gave themselves a powerful role, if they did. */
+  raises: string[]
   /** Rules that depend on something our rows do not cover, by name. */
   rules: string[]
   untested: string[]
@@ -131,6 +135,7 @@ export async function readFacts({ db }: World, userIds: Set<string>): Promise<Fa
 /** An opening is settled once the grid shows that person getting in: the worst is already on the page. */
 export const unsettled = (openings: Opening[], grid: Grid) => openings.filter((o) => grid[cellKey(o.table, o.action, o.person)]?.result !== 'allow')
 
+const RAISES: Record<string, string> = { 'self-update': 'changing their own row', 'self-insert': 'adding a row for themselves', 'self-signup': 'asking for it when they sign up' }
 const DOES: Record<string, string> = { select: 'read', insert: 'add', update: 'change', delete: 'delete', view: 'read', call: 'call' }
 const list = (x: string[]) => (x.length < 2 ? (x[0] ?? '') : `${x.slice(0, -1).join(', ')} and ${x.at(-1)}`)
 
@@ -143,15 +148,18 @@ export function expose(facts: Facts, grid: Grid, callables: Callable[], complete
     const did = (person: string) => actions.filter((a) => cell(a, person)?.result === 'allow').map((a) => DOES[a]!)
     const stranger = did('stranger'), other = did('other'), owner = did('owner')
     const untested = actions.flatMap((a) => (['stranger', 'other'] as const).filter((p) => (cell(a, p)?.result ?? 'untested') === 'untested').map((p) => cellKey(name, a, p)))
+    const raises = PROMOTIONS.filter((a) => cell(a, 'other')?.result === 'allow').map((a) => RAISES[a]!)
+    untested.push(...PROMOTIONS.filter((a) => cell(a, 'other')?.result === 'untested').map((a) => cellKey(name, a, 'other')))
     const rules = kind === 'table' ? [...new Set(unsettled(facts.openings, grid).filter((o) => o.table === name).map((o) => o.rule))] : []
     // Our test rows name the owner in every column, so a second person on the row does not show in the grid.
     const seats = [...new Set(facts.named.filter((n) => n.table === name).map((n) => n.column))]
-    const e: Exposure = { name, kind, level: 'private', stranger, other, rules, untested, why: '' }
+    const e: Exposure = { name, kind, level: 'private', stranger, other, raises, rules, untested, why: '' }
     const set = (level: Level, why: string) => { e.level = level; e.why = why }
 
     if (kind === 'table') {
       if (stranger.length && !facts.locked.has(name)) set('unlocked', `Row rules were never turned on. Anyone, even signed out, can ${list(stranger)} rows here.`)
       else if (other.length && !facts.locked.has(name)) set('unlocked', `Row rules were never turned on. Anyone who signs up can ${list(other)} rows here.`)
+      else if (raises.length) set('promotable', `Any signed-in user can give themselves a powerful role by ${raises.join(' or ')} (${PROMOTIONS.map((a) => cell(a, 'other')).find((c) => c?.result === 'allow')!.detail}).${stranger.length || other.length ? ` ${stranger.length ? 'Signed-out visitors' : 'Other users'} can also ${list(stranger.length ? stranger : other)} rows.` : ''}`)
       else if (stranger.length) set('public', `A rule lets anyone, even signed out, ${list(stranger)} rows here. That is fine if it is meant to be public.`)
       else if (other.length) set('shared', `Anyone who signs up can ${list(other)} other people's rows here. That is fine if it is meant to be shared.`)
       else if (untested.length) set('unknown', 'Some attempts could not be tested, so check this one by hand.')
@@ -177,13 +185,13 @@ export function expose(facts: Facts, grid: Grid, callables: Callable[], complete
     if (!complete && (e.level === 'private' || e.level === 'conditional')) set('unknown', 'Some of the SQL did not load, so we cannot say this is private.')
     out.push(e)
   }
-  const order: Level[] = ['unlocked', 'public', 'shared', 'unknown', 'conditional', 'private'], kinds = ['table', 'view', 'function']
+  const order: Level[] = ['unlocked', 'promotable', 'public', 'shared', 'unknown', 'conditional', 'private'], kinds = ['table', 'view', 'function']
   return out.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level) || kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || (a.name < b.name ? -1 : 1))
 }
 
 export function today(facts: Facts, grid: Grid, callables: Callable[], complete: boolean): Today {
   const things = expose(facts, grid, callables, complete)
-  const counts: Today['counts'] = { unlocked: 0, public: 0, shared: 0, conditional: 0, private: 0, unknown: 0 }
+  const counts: Today['counts'] = { unlocked: 0, promotable: 0, public: 0, shared: 0, conditional: 0, private: 0, unknown: 0 }
   for (const t of things) counts[t.level]++
   return { things, counts, complete }
 }

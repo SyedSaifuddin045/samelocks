@@ -24,7 +24,7 @@ export function readReceipt(x: unknown): Receipt {
   if (commit != null && !(typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit))) throw fail()
   const cells = Object.entries(x.verdicts)
   if (!cells.length || cells.length > 3000) throw fail()
-  for (const [k, v] of cells) if (!/^[^\s<>]{1,150}\.(select|insert|update|delete|view|call)\.(stranger|owner|other|admin)$/.test(k) || !['same', 'stricter', 'looser', 'untested'].includes(v as string)) throw fail()
+  for (const [k, v] of cells) if (!/^[^\s<>]{1,150}\.(select|insert|update|delete|view|call|self-update|self-insert|self-signup)\.(stranger|owner|other|admin)$/.test(k) || !['same', 'stricter', 'looser', 'untested'].includes(v as string)) throw fail()
   const counts = x.checklist as Receipt['checklist']
   const pick = Object.fromEntries((['carried', 'changed', 'needs-you', 'could-not-read'] as const).map((k) => { const n = counts[k]; if (!Number.isInteger(n) || n < 0 || n > 1e5) throw fail(); return [k, n] })) as Receipt['checklist']
   // The pass is worked out here, never taken from the visitor.
