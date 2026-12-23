@@ -73,7 +73,7 @@ export async function loadSource(files: SqlFile[]): Promise<World> {
   const db = await boot(SUPABASE, files), errors: LoadError[] = []
   for (const f of [...files].sort((a, b) => (a.path < b.path ? -1 : 1))) for (const s of await parseFile(f)) {
     if (s.kind === 'Unreadable') { errors.push({ file: s.file, line: s.line, statement: '', message: s.node.message }); continue }
-    if (unsupported(s) || needless(s)) continue
+    if (unsupported(s) || (needless(s) && s.kind !== 'AlterDefaultPrivilegesStmt')) continue
     try { await db.exec(s.text) } catch (e) { errors.push({ file: s.file, line: s.line, statement: s.text.slice(0, 120), message: (e as Error).message }) }
   }
   const ids = { owner: '00000000-0000-4000-8000-00000000000a', other: '00000000-0000-4000-8000-00000000000b', admin: '00000000-0000-4000-8000-00000000000c' }

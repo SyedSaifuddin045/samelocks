@@ -10,7 +10,9 @@ import { fnName, names, parseSnippet, relName, typeName, type Node } from './sql
  * group that touches the signed-in user.
  */
 const UID = 'uid'
-interface Scope { tables: { alias: string; table: string }[]; fn?: Fn; newRow?: string }
+const namesOf = (list: Node[]) => names(list)
+interface Source { alias: string; table: string; /** Columns of a subquery or `unnest`, by name. */ derived?: Map<string, string | undefined> }
+interface Scope { tables: Source[]; fn?: Fn; newRow?: string }
 export interface Cast { value: string; typeAt: number; file: string }
 export interface UidCall { at: number; file: string; wrapped: boolean; inPolicy: boolean }
 
@@ -82,7 +84,7 @@ export class Tracer {
       else this.visit({ [s.kind]: s.node }, [])
     }
     for (const v of cat.views) { this.file = v.file; this.visit(v.node.query, []) }
-    for (const f of cat.functions.values()) await this.visitFunction(f)
+    for (const f of [...cat.versions, ...cat.blocks]) await this.visitFunction(f)
     return this
   }
 
@@ -119,6 +121,8 @@ export class Tracer {
       let start = at + (/^\s*/.exec(code.slice(at, semi))![0].length)
       for (;;) {
         const rest = code.slice(start, semi)
+        const each = /^foreach\s+(\w+)\s+in\s+array\s+([\s\S]*?)\bloop\b\s*/i.exec(rest)
+        if (each) { this.join(await value(each[2]!, start + each[0].indexOf(each[2]!)), this.column([each[1]!], scope)); start += each[0].length; continue }
         const lead = /^(?:begin|else|loop|exception|declare|then)\b\s*|^(?:if|elsif|elseif|while|when)\b([\s\S]*?)\b(?:then|loop)\b\s*|^for\b[\s\S]*?\bin\b([\s\S]*?)\bloop\b\s*/i.exec(rest)
         if (!lead) break
         const inner = lead[1] ?? lead[2]
@@ -145,11 +149,11 @@ export class Tracer {
       if (qualifier) {
         if (qualifier === 'new' || qualifier === 'old') { if (s.newRow) return s.newRow === 'auth.users' ? (col === 'id' ? UID : undefined) : `c:${s.newRow}.${col}` }
         const hit = s.tables.find((t) => t.alias === qualifier || t.table === qualifier)
-        if (hit) return `c:${hit.table}.${col}`
+        if (hit) return hit.derived ? hit.derived.get(col) : `c:${hit.table}.${col}`
         if (s.fn?.name === qualifier) return this.arg(s.fn, col)
       } else {
-        const hit = s.tables.find((t) => this.cat.tables.get(t.table)?.columns.has(col))
-        if (hit) return `c:${hit.table}.${col}`
+        const hit = s.tables.find((t) => t.derived?.has(col) || (!t.derived && this.cat.tables.get(t.table)?.columns.has(col)))
+        if (hit) return hit.derived ? hit.derived.get(col) : `c:${hit.table}.${col}`
         if (s.fn) return this.arg(s.fn, col)
       }
     }
@@ -159,11 +163,23 @@ export class Tracer {
     return i >= 0 ? `a:${f.key}.${i}` : f.vars.some((v) => v.name.toLowerCase() === name.toLowerCase()) ? `v:${f.key}.${name.toLowerCase()}` : undefined
   }
 
-  private from(node: Node, out: Scope['tables']) {
+  private derive(select: Node, scopes: Scope[], names?: string[]): Map<string, string | undefined> {
+    this.lastTargets = []; this.visit(select, scopes)
+    const list = select?.SelectStmt?.targetList ?? [], found = this.lastTargets
+    return new Map(list.map((t: Node, i: number) => [names?.[i] ?? t.ResTarget.name ?? t.ResTarget.val?.ColumnRef?.fields.at(-1)?.String?.sval ?? `?${i}`, found[i]]))
+  }
+  private from(node: Node, out: Scope['tables'], scopes: Scope[] = []) {
     if (!node) return
-    if (Array.isArray(node)) return node.forEach((n) => this.from(n, out))
-    if (node.RangeVar) out.push({ alias: node.RangeVar.alias?.aliasname ?? node.RangeVar.relname, table: relName(node.RangeVar) })
-    if (node.JoinExpr) { this.from(node.JoinExpr.larg, out); this.from(node.JoinExpr.rarg, out) }
+    if (Array.isArray(node)) return node.forEach((n) => this.from(n, out, scopes))
+    if (node.RangeSubselect) out.push({ alias: node.RangeSubselect.alias?.aliasname ?? '', table: '', derived: this.derive(node.RangeSubselect.subquery, scopes, node.RangeSubselect.alias?.colnames && namesOf(node.RangeSubselect.alias.colnames)) })
+    if (node.RangeFunction) {
+      const call = node.RangeFunction.functions?.[0]?.List?.items?.[0]?.FuncCall, alias = node.RangeFunction.alias?.aliasname ?? ''
+      if (call && fnName(call.funcname).endsWith('unnest')) out.push({ alias, table: '', derived: new Map([[node.RangeFunction.alias?.colnames ? namesOf(node.RangeFunction.alias.colnames)[0]! : alias, this.visit(call.args?.[0], scopes)]]) })
+    }
+    const cte = node.RangeVar && !node.RangeVar.schemaname && scopes.flatMap((s) => s.tables).findLast((t) => t.table === `with:${node.RangeVar.relname}`)
+    if (cte) out.push({ ...cte, alias: node.RangeVar.alias?.aliasname ?? node.RangeVar.relname, table: '' })
+    else if (node.RangeVar) out.push({ alias: node.RangeVar.alias?.aliasname ?? node.RangeVar.relname, table: relName(node.RangeVar) })
+    if (node.JoinExpr) { this.from(node.JoinExpr.larg, out, scopes); this.from(node.JoinExpr.rarg, out, scopes) }
   }
 
   /** Walks an expression or statement. Returns the value it stands for, when that is a single one. */
@@ -189,9 +205,9 @@ export class Tracer {
       case 'TypeCast': {
         const value = this.visit(n.arg, scopes)
         if (typeName(n.typeName) !== 'uuid') return typeName(n.typeName) === 'text' ? undefined : value
-        // A bare literal takes its identity from whatever it is compared with.
-        const id = value ?? (n.arg?.A_Const ? `l:${this.file}:${n.location}` : undefined)
-        if (id) this.casts.push({ value: id, typeAt: n.typeName.location, file: this.file })
+        // A literal, or an array of them, takes its identity from whatever it is compared with.
+        const id = value ?? `l:${this.file}:${n.location}`
+        this.casts.push({ value: id, typeAt: n.typeName.location, file: this.file })
         return id
       }
       case 'A_Expr': {
@@ -210,9 +226,10 @@ export class Tracer {
       }
       case 'SelectStmt': {
         const inner = [...scopes, { tables: [] as Scope['tables'] }]
-        this.from(n.fromClause, inner.at(-1)!.tables)
+        for (const { CommonTableExpr: c } of n.withClause?.ctes ?? []) inner.at(-1)!.tables.push({ alias: '', table: `with:${c.ctename}`, derived: this.derive(c.ctequery, inner) })
+        this.from(n.fromClause, inner.at(-1)!.tables, inner)
         const targets = (n.targetList ?? []).map((t: Node) => this.visit(t.ResTarget.val, inner, !n.fromClause))
-        for (const k of ['fromClause', 'whereClause', 'groupClause', 'havingClause', 'sortClause', 'larg', 'rarg', 'withClause']) this.visit(n[k]?.op ? { SelectStmt: n[k] } : n[k], inner)
+        for (const k of ['fromClause', 'whereClause', 'groupClause', 'havingClause', 'sortClause', 'larg', 'rarg']) this.visit(n[k]?.op ? { SelectStmt: n[k] } : n[k], inner)
         this.lastTargets = targets
         // select a, b into x, y
         const fn = scopes.findLast((x) => x.fn)?.fn, into = n.intoClause?.rel?.relname
@@ -223,7 +240,7 @@ export class Tracer {
         const table = relName(n.relation), cols = (n.cols ?? []).map((c: Node) => c.ResTarget.name)
         const inner = [...scopes, { tables: [] as Scope['tables'] }]
         const select = n.selectStmt?.SelectStmt
-        this.from(select?.fromClause, inner.at(-1)!.tables)
+        this.from(select?.fromClause, inner.at(-1)!.tables, inner)
         const rows: Node[][] = select?.valuesLists?.map((v: Node) => v.List.items) ?? [(select?.targetList ?? []).map((t: Node) => t.ResTarget.val)]
         for (const row of rows) row.forEach((v, i) => this.join(this.visit(v, inner), cols[i] && `c:${table}.${cols[i]}`))
         this.visit(select?.whereClause, inner)
@@ -232,7 +249,7 @@ export class Tracer {
       case 'UpdateStmt': case 'DeleteStmt': {
         const table = relName(n.relation)
         const inner = [...scopes, { tables: [{ alias: n.relation.alias?.aliasname ?? n.relation.relname, table }] }]
-        this.from(n.fromClause ?? n.usingClause, inner.at(-1)!.tables)
+        this.from(n.fromClause ?? n.usingClause, inner.at(-1)!.tables, inner)
         for (const t of n.targetList ?? []) this.join(this.visit(t.ResTarget.val, inner), `c:${table}.${t.ResTarget.name}`)
         this.visit(n.whereClause, inner)
         return

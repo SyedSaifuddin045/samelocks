@@ -16,8 +16,17 @@ export interface Catalog {
   tables: Map<string, Table>; policies: Policy[]; functions: Map<string, Fn>; triggers: Trigger[]; fks: ForeignKey[]; views: Statement[]
   /** Indexes and data, which can also hold user IDs. */
   others: Statement[]
+  /** DO blocks, read like functions with no arguments. */
+  blocks: Fn[]
+  /** Every definition of every function. Earlier versions must load too. */
+  versions: Fn[]
 }
 
+function declared(body: string, bodyAt: number): Fn['vars'] {
+  const block = /\bdeclare\b([\s\S]*?)\bbegin\b/i.exec(body)
+  if (!block || bodyAt < 0) return []
+  return [...block[1]!.matchAll(/(?:^|;)(?:\s|--[^\n]*\n)*"?(\w+)"?\s+(?:constant\s+)?(\w+)\b/gi)].map((m) => ({ name: m[1]!, type: m[2]!.toLowerCase(), typeAt: bodyAt + block.index + 7 + m.index + m[0].length - m[2]!.length }))
+}
 export const fnKey = (name: string, types: string[]) => `${name}(${types.join(',')})`
 /** The function a call or trigger means: by name, then by how many arguments it passes. */
 export function findFn(cat: Catalog, name: string, argc?: number): Fn | undefined {
@@ -27,7 +36,7 @@ export function findFn(cat: Catalog, name: string, argc?: number): Fn | undefine
 export const argTypes = (list: Node[] = []): string[] => list.map((a) => typeName(a.TypeName ?? a) + ((a.TypeName ?? a)?.arrayBounds ? '[]' : ''))
 
 export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
-  const cat: Catalog = { tables: new Map(), policies: [], functions: new Map(), triggers: [], fks: [], views: [], others: [] }
+  const cat: Catalog = { tables: new Map(), policies: [], functions: new Map(), triggers: [], fks: [], views: [], others: [], blocks: [], versions: [] }
 
   const addFk = (s: Statement, table: string, cols: string[], c: Node) => {
     const to = names(c.pk_attrs)
@@ -95,6 +104,10 @@ export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
       cat.others.push(s)
     } else if (s.kind === 'ViewStmt') {
       cat.views = [...cat.views.filter((v) => relName(v.node.view) !== relName(n.view)), s]
+    } else if (s.kind === 'DoStmt') {
+      const as = n.args?.find((o: Node) => o.DefElem.defname === 'as')?.DefElem, body: string = as?.arg.String?.sval ?? '', found = as ? s.text.indexOf(body) : -1
+      const key = `do:${s.file}:${s.line}`, bodyAt = found < 0 ? -1 : s.start + found
+      cat.blocks.push({ key, name: key, args: [], vars: declared(body, bodyAt), returns: 'void', returnsAt: -1, language: 'plpgsql', body, bodyAt, parsed: null, stmt: s })
     } else if (s.kind === 'CreateFunctionStmt') {
       const opt = (k: string) => n.options?.find((o: Node) => o.DefElem.defname === k)?.DefElem
       const language = opt('language')?.arg.String.sval.toLowerCase() ?? 'sql'
@@ -111,14 +124,13 @@ export async function buildCatalog(stmts: Statement[]): Promise<Catalog> {
       const params = all.filter((p: Node) => !/_(OUT|TABLE)$/.test(p.mode))
       for (const p of all) if (/_(OUT|TABLE)$/.test(p.mode)) vars.push({ name: p.name ?? '', type: typeName(p.argType), typeAt: p.argType.location, out: true })
       const name = fnName(n.funcname), key = fnKey(name, argTypes(params.map((p: Node) => p.argType)))
-      const declare = language === 'plpgsql' ? /\bdeclare\b([\s\S]*?)\bbegin\b/i.exec(body) : null
-      if (declare && bodyAt >= 0) for (const m of declare[1]!.matchAll(/(?:^|;)(?:\s|--[^\n]*\n)*"?(\w+)"?\s+(?:constant\s+)?(\w+)\b/gi))
-        vars.push({ name: m[1]!, type: m[2]!.toLowerCase(), typeAt: bodyAt + declare.index + 7 + m.index + m[0].length - m[2]!.length })
-      cat.functions.set(key, {
+      if (language === 'plpgsql') vars.push(...declared(body, bodyAt))
+      const fn: Fn = {
         key, vars, name, language, body, bodyAt, parsed, stmt: s,
         args: params.map((p: Node) => ({ name: p.name ?? '', type: typeName(p.argType), isArray: !!p.argType.arrayBounds, typeAt: p.argType.location })),
         returns: typeName(n.returnType), returnsAt: n.returnType?.location ?? -1,
-      })
+      }
+      cat.functions.set(key, fn); cat.versions.push(fn)
     }
   }
   return cat

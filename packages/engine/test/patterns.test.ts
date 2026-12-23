@@ -87,4 +87,52 @@ create policy r on public.posts for select using (true);
 create policy w on public.posts for update to authenticated using (author = auth.uid() and author <> '00000000-0000-0000-0000-000000000000'::uuid);`))
     expect(r.errors).toEqual({ source: [], target: [] }); expect(r.passed).toBe(true)
   }, 30_000)
+
+  it('PL/pgSQL: variables, loops, returned tables, overloads and helper schemas', async () => {
+    const r = await check(one(`create schema private; grant usage on schema private to authenticated;
+create table public.runners (id uuid primary key references auth.users(id), visible boolean default true);
+create table public.orders (id uuid primary key default gen_random_uuid(), runner_id uuid references public.runners(id), state text);
+alter table runners enable row level security; alter table orders enable row level security;
+create function private.me() returns uuid language sql stable as $$ select auth.uid() $$;
+create policy r on runners for select using (id = private.me()); create policy o on orders for select using (runner_id = private.me());
+create function public.workloads() returns table(runner_id uuid,workload bigint) language sql stable security definer set search_path='' as $$ select r.id,count(o.id) from public.runners r left join public.orders o on o.runner_id=r.id and o.state in ('A') where r.visible group by r.id; $$;
+insert into public.runners (id) select u from unnest(array['00000000-0000-4000-8000-0000000000f2']::uuid[]) as u where false and not exists (select 1 from public.runners x where x.id = u);
+create view public.latest with (security_invoker = true) as with me as (select auth.uid() as who) select o.id from orders o join me on o.runner_id = me.who join (select id as rid from runners) x on x.rid = o.runner_id;
+create function public.old(_x int) returns table(runner_id uuid) language sql as $$ select id from public.runners $$; drop function public.old(int);
+create function public.mine(_state text) returns setof orders language plpgsql stable security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_owner uuid; -- who is asking
+begin
+  if v_uid is null then raise exception 'Sign in; please'; end if;
+  select runner_id into v_owner from orders where runner_id = v_uid limit 1;
+  return query select * from orders where runner_id = v_owner and v_owner = auth.uid();
+end $$;
+create function public.mine(_state text, _max int) returns bigint language sql stable security definer set search_path = public as $$ select count(*) from orders where runner_id = auth.uid() $$;
+do $$ declare uid uuid; begin
+  foreach uid in array array['00000000-0000-4000-8000-0000000000f1'::uuid] loop delete from public.runners where id = uid; end loop;
+end $$;
+revoke execute on all functions in schema public from public, anon; grant execute on function public.workloads() to authenticated;`))
+    expect(r.errors).toEqual({ source: [], target: [] })
+    expect(Object.values(r.verdicts)).not.toContain('looser'); expect(Object.values(r.verdicts)).not.toContain('stricter')
+    expect(r.target['workloads.call.stranger']!.result).toBe('deny'); expect(r.target['orders.select.owner']!.result).toBe('allow')
+  }, 30_000)
+
+  it('grants what the original granted, however it was written', async () => {
+    const r = await check(one(`alter default privileges in schema public revoke all on functions from anon;
+create table public.notes (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id), title text, secret text);
+do $$ begin execute 'alter table public.notes enable row level security'; execute 'create policy p on public.notes for all to authenticated using (user_id = auth.uid())'; end $$;
+revoke all on public.notes from anon, authenticated; grant select on public.notes to authenticated; grant update (title) on public.notes to authenticated;
+create function public.peek() returns bigint language sql security definer as $$ select count(*) from public.notes $$; revoke execute on function public.peek() from public;`))
+    expect(r.errors).toEqual({ source: [], target: [] }); expect(new Set(Object.values(r.verdicts))).toEqual(new Set(['same']))
+    expect(r.translation.files.at(-1)!.sql).toContain('grant select, update (title) on public.notes to authenticated;'); expect(r.target['peek.call.stranger']!.result).toBe('deny')
+  }, 30_000)
+
+  it('a file Postgres cannot read is reported, not fatal', async () => {
+    const r = await check([...one(NOTES), { path: '20260102000000_b.sql', sql: 'create tabel oops (' }])
+    expect(r.passed).toBe(false); expect(r.translation.findings.some((f) => f.status === 'could-not-read')).toBe(true); expect(r.verdicts['notes.select.owner']).toBe('same')
+  }, 30_000)
+
+  it('a trigger that imitates a key error does not count as permission', async () => {
+    const r = await check(one(`${NOTES} create function public.stop() returns trigger language plpgsql as $$ begin raise exception 'no' using errcode = '23505'; end $$; create trigger s before insert on notes for each row execute function public.stop();`))
+    expect(r.verdicts['notes.insert.other']).toBe('untested'); expect(r.passed).toBe(false)
+  }, 30_000)
 })

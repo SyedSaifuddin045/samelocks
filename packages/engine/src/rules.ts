@@ -48,6 +48,7 @@ export function unsupported(s: Statement): string | null {
 /** Statements that mean nothing on Amplify and lose nothing by going. */
 export function needless(s: Statement): string | null {
   if (s.kind === 'TransactionStmt') return 'Amplify already runs each file as one transaction.'
+  if (s.kind === 'AlterDefaultPrivilegesStmt' && s.node.options?.some((o: Node) => o.DefElem.defname === 'roles')) return 'The access file at the end writes the result of this out in full.'
   if (s.kind === 'AlterOwnerStmt' || (s.kind === 'AlterTableStmt' && s.node.cmds?.every((c: Node) => c.AlterTableCmd.subtype === 'AT_ChangeOwner'))) return 'Amplify owns every table and function itself.'
   if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'SelectStmt'].includes(s.kind) && /\bauth\s*\.\s*"?users"?/i.test(s.text)) return 'This filled in rows for users who already existed. A new Amplify backend has none.'
   return null

@@ -185,7 +185,9 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
     // Only a permission error is a refusal. Anything else means the probe itself failed.
     if (code === '42501') return { result: 'deny', detail: message }
     // Postgres checks row rules before keys, so breaking a key means the rules had already let the row through.
-    if (code === '23503' || code === '23505' || code === '23502') return { result: 'allow', detail: 'permitted, then stopped by a key', seen: 1 }
+    // A trigger can raise the same codes before the rules run, so the error must come from Postgres's own check.
+    const { routine, where: context } = e as { routine?: string; where?: string }
+    if (!context && /^(ri_ReportViolation|_bt_check_unique|ExecConstraints|ReportNotNullViolationError)$/.test(routine ?? '')) return { result: 'allow', detail: 'permitted, then stopped by a key', seen: 1 }
     return { result: 'untested', detail: message }
   } finally { await w.db.exec('rollback') }
 }

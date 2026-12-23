@@ -103,18 +103,12 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     }
     if (s.kind === 'DropStmt' && s.node.removeType === 'OBJECT_TRIGGER' && s.node.objects.some((o: Node) => names(o.List.items)[0] === 'auth')) { remove(s, 'there is no trigger on auth."user" to drop'); note(s, 'carried', describe(s), 'Nothing to drop on Amplify.'); continue }
     if (s.kind === 'CreateFunctionStmt' && signupDone && signupFns.has(fnName(s.node.funcname))) { note(s, 'changed', describe(s), 'Kept, but complete_signup() now does its work.'); continue }
-    if (s.kind === 'DoStmt') { note(s, 'could-not-read', 'DO block', 'This code runs once and is not analysed. Check it by hand.'); continue }
+    if (s.kind === 'DoStmt') { for (const v of cat.blocks.find((b) => b.stmt === s)?.vars ?? []) if (v.type === 'uuid' && tracer.isUserId(`v:${cat.blocks.find((b) => b.stmt === s)!.key}.${v.name.toLowerCase()}`)) edits.push({ file: s.file, start: v.typeAt, end: v.typeAt + 4, text: 'text' }); note(s, 'could-not-read', 'DO block', 'This code runs once and is not analysed. Check it by hand.'); continue }
     if (s.kind === 'CreateFunctionStmt') {
-      const params = (s.node.parameters ?? []).map((p: Node) => p.FunctionParameter).filter((p: Node) => !/_(OUT|TABLE)$/.test(p.mode))
-      const f = cat.functions.get(fnKey(fnName(s.node.funcname), argTypes(params.map((p: Node) => p.argType))))
-      if (!f || f.stmt !== s) {
-        // An earlier version of a function that is replaced or dropped later. Its types must still agree with the final one.
-        params.forEach((p: Node, i: number) => { const t = p.argType; if (typeName(t) === 'uuid' && f && tracer.isUserId(`a:${f.key}.${i}`)) edits.push({ file: s.file, start: t.location, end: t.location + 4, text: 'text' }) })
-        note(s, 'carried', describe(s), 'Replaced or removed by a later migration.'); continue
-      }
+      const f = cat.versions.find((v) => v.stmt === s)!
       const changedArgs = f.args.map((a, i) => ({ a, i })).filter(({ a, i }) => a.type === 'uuid' && tracer.isUserId(`a:${f.key}.${i}`))
       for (const { a } of changedArgs) edits.push({ file: s.file, start: a.typeAt, end: a.typeAt + 4, text: 'text' })
-      for (const v of f.vars) if (v.type === 'uuid' && f.stmt === s && tracer.isUserId(`v:${f.key}.${v.name.toLowerCase()}`)) edits.push({ file: s.file, start: v.typeAt, end: v.typeAt + 4, text: 'text' })
+      for (const v of f.vars) if (v.type === 'uuid' && tracer.isUserId(`v:${f.key}.${v.name.toLowerCase()}`)) edits.push({ file: s.file, start: v.typeAt, end: v.typeAt + 4, text: 'text' })
       const ret = f.returns === 'uuid' && tracer.isUserId(`r:${f.key}`)
       if (ret) { const at = byPath.get(s.file)!.slice(f.returnsAt).search(/\buuid\b/i); if (at >= 0) edits.push({ file: s.file, start: f.returnsAt + at, end: f.returnsAt + at + 4, text: 'text' }) }
       if (tracer.opaque.has(f.key)) note(s, 'could-not-read', `function ${f.name}`, 'Part of this function could not be followed. Check whether it handles user IDs, which are text on Amplify.')
@@ -151,13 +145,14 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     return whole.length || some.length ? [`grant ${[...whole, ...some].join(', ')} on ${qualified(name)} to ${role};`] : []
   }
   const publicTables = [...cat.tables.values()].filter((t) => !t.name.includes('.'))
-  const openTables = publicTables.filter((t) => !t.rls).map((t) => t.name)
+  const isLocked = (t: { name: string; rls: boolean }) => access.rules[t.name]?.on ?? t.rls
+  const openTables = publicTables.filter((t) => !isLocked(t)).map((t) => t.name)
   const proposals: OwnerPolicyProposal[] = []
   const accept = new Set(opts.acceptOwnerPolicies ?? [])
   for (const t of publicTables) {
     const lines = [`alter table ${qualified(t.name)} enable row level security;`, `revoke all on ${qualified(t.name)} from anon, authenticated;`]
-    if (t.rls) {
-      for (const role of ROLES) lines.push(...grant(t.name, role, cat.policies.filter((p) => p.table === t.name && (p.roles.length === 0 || p.roles.includes('public') || p.roles.includes(role))).flatMap((p) => p.actions)))
+    if (isLocked(t)) {
+      for (const role of ROLES) lines.push(...grant(t.name, role, access.rules[t.name]?.[role] ?? []))
     } else {
       const owners = [...t.columns.values()].filter((c) => userIds[`${t.name}.${c.name}`])
       const column = owners.length === 1 ? owners[0]!.name : undefined
