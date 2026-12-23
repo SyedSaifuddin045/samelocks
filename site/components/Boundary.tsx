@@ -3,7 +3,7 @@ import { Component, type ReactNode } from 'react'
 import { Button } from './Button'
 import { ErrorPanel } from './ErrorPanel'
 
-const isOld = (e: unknown) => e instanceof Error && /ChunkLoadError|Loading chunk|Failed to load chunk|dynamically imported module|Importing a module script failed/i.test(`${e.name} ${e.message}`)
+export const isOld = (e: unknown) => e instanceof Error && /ChunkLoadError|Loading chunk|Failed to load chunk|dynamically imported module|Importing a module script failed/i.test(`${e.name} ${e.message}`)
 const KEY = 'samelocks-reloaded'
 /** A page from an older version asks for files that are gone. Loads the page again, but only once in five minutes. */
 export function reloadOnce(e: unknown): boolean {

@@ -9,14 +9,15 @@ import { Search, Switch } from './Field'
 import { Lock } from './Lock'
 import { PeopleTabs } from './Tabs'
 
-export type Sides = [string, string]
+/** What the halves are called. The third is a word for a difference, where stricter and looser do not fit. */
+export type Sides = [left: string, right: string, differs?: string]
 const SIDES: Sides = ['Original', 'Amplify']
 type Open = ((key: string) => void) | undefined
 
 function Cell({ p, sides, onOpen, live, word }: { p: Permission | undefined; sides: Sides; onOpen: Open; live: boolean; word?: boolean }) {
   if (!p) return null
   const settled = p.before !== 'pending' && p.after !== 'pending'
-  const lock = <Lock before={p.before} after={p.after} verdict={p.verdict} fresh={live && settled} />, label = `${WHO[p.person]}, ${VERB[p.act].toLowerCase()} ${p.thing}. ${sides[0]}: ${SAYS[p.before]}. ${sides[1]}: ${SAYS[p.after]}. ${p.verdict ? VERDICT[p.verdict] : 'Waiting'}.`
+  const lock = <Lock before={p.before} after={p.after} verdict={p.verdict} fresh={live && settled} />, label = `${WHO[p.person]}, ${VERB[p.act].toLowerCase()} ${p.thing}. ${sides[0]}: ${SAYS[p.before]}. ${sides[1]}: ${SAYS[p.after]}. ${p.verdict ? (sides[2] && p.verdict === 'stricter' ? sides[2] : VERDICT[p.verdict]) : 'Waiting'}.`
   const inner = <>{lock}{word && VERB[p.act]}</>
   return onOpen ? <button type="button" className="cell" data-key={p.key} aria-label={label} onClick={() => onOpen(p.key)}>{inner}</button> : live ? <span className="cell">{inner}</span> : <span className="cell" role="img" aria-label={label}>{inner}</span>
 }
@@ -37,8 +38,8 @@ const PhoneRow = memo(function PhoneRow({ t, people: [who], sides, onOpen, live 
 })
 
 export const Legend = ({ sides = SIDES }: { sides?: Sides }) => <ul className="legend" aria-label="Legend">
-  <li><Lock before="allow" after="allow" /> Same, opens</li><li><Lock before="deny" after="deny" /> Same, stays shut</li><li><Lock before="allow" after="deny" verdict="stricter" /> Stricter</li>
-  <li><Lock before="deny" after="allow" verdict="looser" /> Looser</li><li><Lock before="untested" after="untested" /> Not tested</li><li className="soft">Left half: {sides[0]}. Right half: {sides[1]}.</li></ul>
+  <li><Lock before="allow" after="allow" /> Same, opens</li><li><Lock before="deny" after="deny" /> Same, stays shut</li><li><Lock before="allow" after="deny" verdict="stricter" /> {sides[2] ?? 'Stricter'}</li>
+  {!sides[2] && <li><Lock before="deny" after="allow" verdict="looser" /> Looser</li>}<li><Lock before="untested" after="untested" /> Not tested</li><li className="soft">Left half: {sides[0]}. Right half: {sides[1]}.</li></ul>
 
 const FIRST = 80
 interface ChartProps { model: Model; person: Person; onPerson: (p: Person) => void; onOpen?: (key: string) => void; live?: boolean; sides?: Sides; onlyChanges?: boolean; find?: string }

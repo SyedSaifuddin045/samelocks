@@ -3,7 +3,7 @@ import type { Grid, OwnerPolicyProposal, Translation } from '@samelocks/engine/t
 import type { RepoFiles } from '@samelocks/server'
 import { useEffect, useSyncExternalStore } from 'react'
 import { runCheck, runPostgres, runProject, type Watch } from './engine.ts'
-import { choose, readRepo, type Auto, type Route } from './repo.ts'
+import { choose, readRepo, type Auto, type Route, type Tools } from './repo.ts'
 import { loadSample, type Sample } from './samples.ts'
 import { keyOf, type Options, type Source } from './source.ts'
 import { Failed, RUN_TROUBLE, TROUBLE, type Trouble } from './trouble.ts'
@@ -43,6 +43,12 @@ function set(key: string, change: Partial<Run>) {
   tell()
 }
 export const keepRepo = (address: string, repo: RepoFiles) => void repos.set(address, repo)
+/** A repo that was already read, or a new copy. */
+export async function repoFor(address: string, tools: Tools = {}): Promise<RepoFiles> {
+  const repo = (!tools.fresh && repos.get(address)) || await readRepo(address, tools)
+  repos.set(address, repo)
+  return repo
+}
 export const getRun = (key: string) => runs.get(key) ?? null
 export const markPlayed = (key: string) => { if (!runs.get(key)?.played) set(key, { played: true }) }
 export const stop = (key: string) => stops.get(key)?.abort()
@@ -72,8 +78,7 @@ async function work(key: string, source: Source, options: Options, fresh: boolea
     let files: Sample, route: Route | null = 'supabase', repo: RepoFiles | null = null
     if (source.kind === 'sample') files = await loadSample(source.name).catch(() => { throw new Failed(RUN_TROUBLE['no-start']) })
     else {
-      repo = (!fresh && repos.get(source.address)) || await readRepo(source.address, { signal, fresh, onAuto: (auto) => put({ auto }) })
-      repos.set(source.address, repo)
+      repo = await repoFor(source.address, { signal, fresh, onAuto: (auto) => put({ auto }) })
       files = { sql: repo.sql, code: repo.code }
       route = choose(repo)
       if (!route) throw new Failed(TROUBLE.unreadable)

@@ -143,3 +143,4 @@ pre mark { background: none; color: inherit; font-weight: 700; text-decoration: 
 .on-band .drawing { width: 150px; display: block; }
 .on-band .d-line, .on-band .d-dash, .on-band .d-bar { stroke: var(--sheet); }
 .on-band .d-dashed { stroke: var(--ring); }
+.on-page .drawing { width: 150px; display: block; }

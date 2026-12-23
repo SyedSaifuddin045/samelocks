@@ -10,7 +10,8 @@
     "./worker": "./src/worker.ts",
     "./attack": "./src/attack.ts",
     "./types": "./src/types.ts",
-    "./bundle": "./src/bundle.ts"
+    "./bundle": "./src/bundle.ts",
+    "./moved": "./src/moved.ts"
   },
   "scripts": {
     "template": "node scripts-template.mjs",
