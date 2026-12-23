@@ -10,8 +10,8 @@ interface Edit { file: string; start: number; end: number; text: string }
 
 export const USER_ID_NAMES = /^(?:p_|_|v_|target_|current_)?(user_id|userid|uid|user_uuid|owner_id|owner|author_id|created_by|profile_id|member_id)$/
 const USER_COLUMNS_GONE = /\b(raw_user_meta_data|raw_app_meta_data|email_confirmed_at|confirmed_at|last_sign_in_at|encrypted_password|phone|is_anonymous|banned_until)\b|\bu(sers)?\.created_at\b/i
-const ident = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`)
-const qualified = (t: string) => (t.includes('.') ? t.split('.').map(ident).join('.') : `public.${ident(t)}`)
+export const ident = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`)
+export const qualified = (t: string) => (t.includes('.') ? t.split('.').map(ident).join('.') : `public.${ident(t)}`)
 
 /** Applies `fn` to code only, leaving strings and comments as they are. */
 const outsideStrings = (body: string, fn: (code: string) => string) =>
@@ -204,8 +204,8 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     const name = relName(v.node.view)
     if (name.includes('.')) continue
     appendix.push([`revoke all on ${qualified(name)} from anon, authenticated;`, ...ROLES.flatMap((r) => grant(name, r, ['select']))].join('\n'))
-    const invoker = v.node.options?.some((o: Node) => o.DefElem.defname === 'security_invoker' && /^(true|on|1)$/i.test(o.DefElem.arg?.String?.sval ?? 'true'))
-    if (!invoker) note(v, 'needs-you', `access through view ${name}`, 'On Supabase this view ignored row rules and showed every row. On Amplify it follows the rules of whoever is looking, so people may see fewer rows. If it was meant to be public, add a select policy to its table.')
+    // Amplify keeps the choice when the view states one, either way.
+    if (!v.node.options?.some((o: Node) => o.DefElem.defname === 'security_invoker')) note(v, 'needs-you', `access through view ${name}`, 'On Supabase this view ignored row rules and showed every row. On Amplify it follows the rules of whoever is looking, so people may see fewer rows. If it was meant to be public, add a select policy to its table.')
   }
 
   // 5. Write the files.

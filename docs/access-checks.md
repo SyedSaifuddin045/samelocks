@@ -1,13 +1,15 @@
 # Access checks: before and after the move
 
-SameLocks compares an app before and after its move. These two checks use the same engine to answer the same question at other times.
+SameLocks compares an app before and after its move. These checks use the same engine to answer the same question at other times.
 
 | Check | Question | Where |
 |---|---|---|
 | **Who can get in today** | Who can already reach this app's data? | `report.today`, from `run()` |
 | **Test a change** | Does this new migration let anyone new in? | `testChange()` |
+| **Come back later** | Did any migration added since the move let anyone in? | `readMove()`, then `testChanges()` |
+| **Check an Amplify project** | Who can get into this Amplify app, even one we never translated? | `checkProject()` |
 
-Neither has a page yet.
+None has a page yet.
 
 ## Who can get in today
 
@@ -32,6 +34,12 @@ Each table, view and function gets one level and a sentence saying why:
 
 If `complete` is false, some SQL did not load, so nothing is called `private`.
 
+### Closing an open table today
+
+For an open table with one owner column, `translation.proposals` holds an owner-only rule. `sql` is for Amplify. `original` is for the Supabase project as it is now, so it helps people who never move.
+
+We run `original` on a copy of the original first. It is offered only if strangers and other users are then kept out, and the owner can still do everything they could before. Otherwise it is missing, for example when switching row rules on would wake an old rule that lets everyone read. It arrives with the `today` progress message, as `proposals`. It has not been run on a real Supabase project.
+
 ## Test a change
 
 ```ts
@@ -50,7 +58,47 @@ In the browser, use `testChangeInWorker(worker, input, options)` from `@samelock
 
 - `verdicts` holds one result per permission: the usual four, plus `new` and `removed`.
 - The change must be Amplify SQL, not Supabase SQL.
-- It works on apps SameLocks has translated, not on any Amplify project.
+- It works on any Amplify Gen 3 project. For one we did not translate, get `translation` from `understandProject()` or `checkProject()`.
+
+## Come back later
+
+The download includes `samelocks.json`: a fingerprint of each migration we wrote, which columns hold user IDs, and what each function's arguments mean. It holds names only, with no SQL or code. With it, a moved project can be checked again months later.
+
+```ts
+import { readMove, testChangesInWorker } from '@samelocks/engine/client'
+const move = await readMove(files)   // the project's files, or its folder as the browser gives it
+if (move.status === 'ready') await testChangesInWorker(worker, move, options)
+```
+
+| `status` | Meaning |
+|---|---|
+| `ready` | `later` lists the migrations added since. It may be empty. |
+| `no-file` | There is no `samelocks.json` |
+| `bad-file` | It is not one we can read |
+| `edited` | `paths` lists migrations of ours that were changed or removed, and newer ones that would run before ours |
+
+- Each migration is tested against everything before it. Testing stops at the first that fails.
+- For a public repo, `/api/repo` returns the files as `moved`. Files chosen from the computer never leave the browser.
+- `samelocks.json` can be edited by anyone, so every field is checked. A wrong name in it can still make a result less complete, so treat a stranger's repo with care.
+
+## Check any Amplify project
+
+```ts
+import { checkProjectInWorker, testChangesInWorker } from '@samelocks/engine/client'
+const r = await checkProjectInWorker(worker, files)   // the project's migrations/*.sql
+r.today    // the same shape as report.today
+r.fixes    // SQL that closes an open table, tried first on a copy
+await testChangesInWorker(another, { base: r.project, later }, options)
+```
+
+- It needs nothing from SameLocks: user IDs are worked out from the project's own SQL.
+- For a public repo, `/api/repo` returns the files as `amplify`, when `migrations/` sits beside `amplify.jsonc`. An Amplify project without migrations gets the error `no_database`.
+- If `errors` is not empty, nothing is called `private`. That includes file names Amplify refuses.
+- It reads the migrations, not the deployed database. A change made by hand on the backend does not show.
+
+## When someone gains access
+
+For each *Looser* permission, `report.gained` lists the rules in force on both sides for that action and person, or the definition of the view or function. It does not say which one caused it. A rule made by code has no line of its own, so its `file` is empty and its `line` is 0.
 
 ## Making yourself an admin
 
@@ -73,6 +121,10 @@ The translation prevents this. When the sign-up function fills a table that peop
 If the sign-up trigger is too unusual to convert, there is no such rule. The permission then shows as *Looser* and the download is refused.
 
 An app that already had a self-promotion hole keeps it after the move, so the verdict is *Same*. Always show `today` beside the verdicts.
+
+### Lists of admins
+
+Some apps keep a table such as `admins` or `staff`, where having a row at all is the power. Only our admin gets a row there. An ordinary user then tries to add themselves, as `admins.self-insert.other`.
 
 ## Why it also reads the rules
 

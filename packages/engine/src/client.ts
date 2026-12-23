@@ -1,8 +1,12 @@
-import type { ChangeInput, ChangeReport } from './change.ts'
+import type { ChangeInput, ChangeReport, ChangesInput } from './change.ts'
 import type { FullReport, Input, Progress } from './index.ts'
-import type { Grid } from './types.ts'
+import type { ProjectReport } from './project.ts'
+import type { Grid, SqlFile } from './types.ts'
 
 interface Options<P> { onProgress?: (p: P) => void; timeoutMs?: number; signal?: AbortSignal }
+// Light enough for the page itself: it only reads and hashes text.
+export { readMove, type Later } from './moved.ts'
+
 export type ChangeProgress = { stage: 'cell'; side: 'before' | 'after'; key: string; cell: Grid[string] }
 
 /**
@@ -26,3 +30,9 @@ function send<R, P>(worker: Worker, message: unknown, { onProgress, timeoutMs = 
 export const runInWorker = (worker: Worker, input: Input, options: Options<Progress> = {}) => send<FullReport, Progress>(worker, input, options)
 /** Tests one new migration. Needs a worker of its own: each stops when its check ends. */
 export const testChangeInWorker = (worker: Worker, input: ChangeInput, options: Options<ChangeProgress> = {}) => send<ChangeReport, ChangeProgress>(worker, input, options)
+export type ChangesProgress = ChangeProgress & { path: string }
+/** Tests the migrations added since a move, in order. The time limit covers the whole list. */
+export const testChangesInWorker = (worker: Worker, input: ChangesInput, options: Options<ChangesProgress> = {}) => send<{ path: string; report: ChangeReport }[], ChangesProgress>(worker, input, options)
+export interface ProjectProgress { stage: 'cell'; key: string; cell: Grid[string] }
+/** Checks any Amplify Gen 3 project from its `migrations/*.sql`, whether or not SameLocks wrote them. */
+export const checkProjectInWorker = (worker: Worker, files: SqlFile[], options: Options<ProjectProgress> = {}) => send<ProjectReport, ProjectProgress>(worker, { project: files }, options)

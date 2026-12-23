@@ -39,7 +39,11 @@ function isRoleColumn(plan: Plan, c: Col, userIds: Set<string>) {
   if (!plan.cols.some((x) => userIds.has(`${plan.table}.${x.name}`))) return false
   return c.category === 'B' ? /^is_?(super_?)?admin$/i.test(c.name) : (!!c.labels || c.category === 'S') && /^(\w+_)?role$/i.test(c.name)
 }
-export const hasAdmin = (plans: Plan[], userIds: Set<string>) => plans.some((p) => p.cols.some((c) => isRoleColumn(p, c, userIds)))
+/** A table such as `admins`, where having a row at all is the power. Only our admin gets one. */
+export const isAdminList = (plan: Plan, userIds: Set<string>) => /^(\w+_)?(admins?|administrators?|admin_users|superusers?|super_?admins|staff|moderators?)$/i.test(plan.table) && plan.cols.some((c) => userIds.has(`${plan.table}.${c.name}`)) && !plan.cols.some((c) => isRoleColumn(plan, c, userIds))
+/** Who has a row of their own in a table before the attack starts. */
+export const rowHolders = (plans: Plan[], userIds: Set<string>, plan: Plan) => isAdminList(plan, userIds) ? (['admin'] as const) : hasAdmin(plans, userIds) ? (['owner', 'other', 'admin'] as const) : (['owner', 'other'] as const)
+export const hasAdmin = (plans: Plan[], userIds: Set<string>) => plans.some((p) => isAdminList(p, userIds) || p.cols.some((c) => isRoleColumn(p, c, userIds)))
 
 /** A believable value for a column. Both databases get the same ones, apart from user IDs. `who` picks whose row it is. */
 export function value(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, table: string, name: string, who: Who, depth = 0): string | null | undefined {
@@ -87,7 +91,7 @@ export function insertSql(plans: Plan[], userIds: Set<string>, w: Pick<World, 'i
   return row && `insert into public.${q(plan.table)} (${Object.keys(row).map(q).join(', ')}) ${who === 'fresh' ? '' : 'overriding system value '}values (${Object.values(row).map(lit).join(', ')})`
 }
 
-const hasSignupStep = async (w: World) => w.kind === 'amplify' && !!(await w.db.query<{ f: string | null }>(`select to_regprocedure('public.complete_signup(jsonb)')::text as f`)).rows[0]!.f
+const hasSignupStep = async (w: World) => w.kind === 'amplify' && !!(await w.db.query<{ f: string | null }>(`select to_regprocedure('public.complete_signup(jsonb)')::text as f where to_regclass('private.signups') is not null`)).rows[0]?.f
 
 export interface Prepared { plans: Plan[]; userIds: Set<string>; unseeded: Map<string, string>; before?: Record<string, string> }
 
@@ -98,7 +102,7 @@ export async function seed(w: World, userIds: Set<string>): Promise<Prepared> {
   const checks = (await w.db.query<{ sql: string }>(`select format('alter table %s drop constraint %I', conrelid::regclass, conname) as sql from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conrelid <> 0 and coninhcount = 0`)).rows
   for (const c of checks) await w.db.exec(c.sql)
   await w.db.exec('set session_replication_role = replica')
-  for (const p of plans) for (const who of hasAdmin(plans, userIds) ? (['owner', 'other', 'admin'] as const) : (['owner', 'other'] as const)) {
+  for (const p of plans) for (const who of rowHolders(plans, userIds, p)) {
     const sql = insertSql(plans, userIds, w, p, who)
     if (!sql) { unseeded.set(p.table, 'could not invent a valid row'); continue }
     try { await w.db.exec(sql) } catch (e) { unseeded.set(p.table, (e as Error).message) }
@@ -179,6 +183,8 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
   try {
     // One row per user? Clear it first, or the insert fails on the key and not on the rule.
     if (action === 'insert') { await w.db.exec(`set local session_replication_role = replica`); await w.db.exec(`delete from ${table} where ${where}`); await w.db.exec(`set local session_replication_role = origin`) }
+    // Nobody but the admin is on an admin list, so put the owner there to have a row to reach for.
+    else if (isAdminList(plan, s.userIds)) { await w.db.exec(`set local session_replication_role = replica`); await w.db.exec(insertSql(s.plans, s.userIds, w, plan, 'owner')!); await w.db.exec(`set local session_replication_role = origin`) }
     await become(w, person)
     const sql = { select: `select 1 from ${table} where ${where}`, insert: fresh, update: `update ${table} set ${q(settable.name)} = ${q(settable.name)} where ${where}`, delete: `delete from ${table} where ${where}` }[action]
     const r = await w.db.query(sql)
@@ -196,9 +202,13 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
   } finally { await w.db.exec('rollback') }
 }
 
+/** Stands for the ID of whoever is trying. On an admin list, having your own row is the power. */
+export const ME = '(me)'
 /** Columns that give their holder power, with the values worth trying to grab. */
 export function powerColumns(plan: Plan, userIds: Set<string>): { column: string; values: string[] }[] {
-  if (!plan.cols.some((c) => userIds.has(`${plan.table}.${c.name}`))) return []
+  const me = plan.cols.find((c) => userIds.has(`${plan.table}.${c.name}`))
+  if (!me) return []
+  if (isAdminList(plan, userIds)) return [{ column: me.name, values: [ME] }]
   return plan.cols.flatMap((c) => {
     if (c.generated || userIds.has(`${plan.table}.${c.name}`)) return []
     if (c.category === 'B') return /^(is_?)?(super_?)?(admin|user_?admin|superuser|staff|moderator)$/i.test(c.name) ? [{ column: c.name, values: ['true'] }] : []
@@ -242,8 +252,8 @@ async function promote(w: World, s: Prepared, plan: Plan, route: Promotion): Pro
     } finally { await w.db.exec('rollback') }
   }
   const won: string[] = [], unclear: string[] = []
-  for (const { column, value: power } of tries) {
-    const label = `${column} = ${power}`
+  for (const { column, value: wanted } of tries) {
+    const power = wanted !== ME ? wanted : route === 'self-update' ? w.ids.other : newcomer(w), label = wanted === ME ? `a row in ${plan.table}` : `${column} = ${power}`
     if (route === 'self-update') {
       const me = w.ids.other, at = `${(plan.pk.length ? plan.pk : mine).map((k) => `${q(k)} = ${lit(valueFor(k))}`).join(' and ')}`
       const set = (v: string) => async () => { await actAs(w, me); await w.db.query(`update ${table} set ${q(column)} = ${v} where ${at}`); await w.db.exec('reset role'); return holds(me, column, power) }
@@ -294,14 +304,25 @@ async function promote(w: World, s: Prepared, plan: Plan, route: Promotion): Pro
   function valueFor(k: string) { return value(s.plans, s.userIds, w, plan.table, k, 'other') ?? null }
 }
 
-export async function attack(w: World, userIds: Set<string>, callables: Callable[] = [], onCell?: (key: string, cell: Grid[string]) => void): Promise<Grid> {
-  const s = await seed(w, userIds), grid: Grid = {}
-  const put = (key: string, cell: Grid[string]) => { grid[key] = cell; onCell?.(key, cell) }
-  const people = PEOPLE.filter((p) => p !== 'admin' || hasAdmin(s.plans, userIds))
-  for (const plan of s.plans) for (const action of ACTIONS) for (const person of people) {
-    const why = s.unseeded.get(plan.table)
-    put(cellKey(plan.table, action, person), why ? { result: 'untested', detail: why } : await probe(w, s, plan, action, person))
+type OnCell = (key: string, cell: Grid[string]) => void
+const players = (s: Prepared) => PEOPLE.filter((p) => p !== 'admin' || hasAdmin(s.plans, s.userIds))
+/** Every action on one table, by every person. */
+export async function attackTable(w: World, s: Prepared, plan: Plan, onCell?: OnCell): Promise<Grid> {
+  const grid: Grid = {}, why = s.unseeded.get(plan.table)
+  for (const action of ACTIONS) for (const person of players(s)) {
+    const key = cellKey(plan.table, action, person)
+    grid[key] = why ? { result: 'untested', detail: why } : await probe(w, s, plan, action, person)
+    onCell?.(key, grid[key])
   }
+  return grid
+}
+
+export const attack = async (w: World, userIds: Set<string>, callables: Callable[] = [], onCell?: OnCell): Promise<Grid> => attackSeeded(w, await seed(w, userIds), callables, onCell)
+export async function attackSeeded(w: World, s: Prepared, callables: Callable[] = [], onCell?: OnCell): Promise<Grid> {
+  const grid: Grid = {}, { userIds } = s
+  const put = (key: string, cell: Grid[string]) => { grid[key] = cell; onCell?.(key, cell) }
+  const people = players(s)
+  for (const plan of s.plans) Object.assign(grid, await attackTable(w, s, plan, onCell))
   for (const plan of s.plans) if (powerColumns(plan, userIds).length) for (const route of PROMOTIONS) {
     const why = s.unseeded.get(plan.table)
     put(cellKey(plan.table, route, 'other'), why ? { result: 'untested', detail: why } : await promote(w, s, plan, route))

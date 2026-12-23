@@ -1,13 +1,14 @@
 import { strToU8, zipSync } from 'fflate'
 import type { CodeFile } from './scan.ts'
 import type { FullReport } from './index.ts'
+import { MOVE_FILE, saveMove } from './moved.ts'
 import type { Status } from './types.ts'
 
 const LABEL: Record<Status, string> = { 'needs-you': 'Needs you', 'could-not-read': 'Could not read', changed: 'Changed', carried: 'Carried over' }
 const cell = (s: string) => s.replaceAll('|', '\\|').replace(/\s+/g, ' ')
 export const safeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'my-app'
 
-export function bundleFiles(name: string, r: FullReport): CodeFile[] {
+export async function bundleFiles(name: string, r: FullReport): Promise<CodeFile[]> {
   if (Object.values(r.verdicts).includes('looser')) throw new Error('Blocked: this translation would let someone do something they could not do before.')
   const app = safeName(name), { counts, rows, found } = r.checklist
   const verdicts = Object.values(r.verdicts), count = (v: string) => verdicts.filter((x) => x === v).length
@@ -37,6 +38,8 @@ You need the AWS CLI, signed in, and Docker for the local test.
 6. **Deploy a preview:** \`aws amplifygen3 deploy\`
    This creates resources in your AWS account. Check the pricing page for your plan first.
 7. **Go live** when the preview is right: \`aws amplifygen3 deploy -e production\`
+
+**Keep \`samelocks.json\`** in the repo, and do not edit the migrations we wrote. With both, SameLocks can check each new migration you add later.
 ${r.patch.notes.some((n) => n.what === 'build settings') ? `
 ## Build settings
 
@@ -52,6 +55,7 @@ define: {
   return [
     { path: 'GUIDE.md', text: guide }, { path: 'NOTHING-LOST.md', text: nothingLost }, { path: 'ACCESS-CHECK.md', text: access },
     { path: 'amplify.jsonc', text: `${JSON.stringify(config, null, 2)}\n` },
+    { path: MOVE_FILE, text: `${JSON.stringify(await saveMove(r.translation), null, 2)}\n` },
     ...r.translation.files.map((f) => ({ path: f.path, text: f.sql })), ...r.patch.files,
   ]
 }

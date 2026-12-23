@@ -56,8 +56,8 @@ describe('checklist', () => {
 
 describe('download', () => {
   it('contains the whole move and only what changed', async () => {
-    const input = sample('crewboard'), r = await run(input), files = unzipSync(zip(bundleFiles('Crewboard', r)))
-    expect(Object.keys(files).sort()).toEqual(['ACCESS-CHECK.md', 'GUIDE.md', 'NOTHING-LOST.md', 'amplify.jsonc', 'migrations/20261101090000_init.sql', 'migrations/20261104140000_job_notes.sql', 'migrations/20261112180000_invoices.sql', 'migrations/20261112180001_samelocks_access.sql', 'package.json', 'src/hooks/useAuth.tsx', 'src/integrations/supabase/client.ts', 'src/lib/amplify-client.ts', 'vite.config.ts'])
+    const input = sample('crewboard'), r = await run(input), files = unzipSync(zip(await bundleFiles('Crewboard', r)))
+    expect(Object.keys(files).sort()).toEqual(['ACCESS-CHECK.md', 'GUIDE.md', 'NOTHING-LOST.md', 'amplify.jsonc', 'migrations/20261101090000_init.sql', 'migrations/20261104140000_job_notes.sql', 'migrations/20261112180000_invoices.sql', 'migrations/20261112180001_samelocks_access.sql', 'package.json', 'samelocks.json', 'src/hooks/useAuth.tsx', 'src/integrations/supabase/client.ts', 'src/lib/amplify-client.ts', 'vite.config.ts'])
     const text = (p: string) => strFromU8(files[p]!)
     expect(text('src/hooks/useAuth.tsx')).toBe(input.code.find((f) => f.path === 'src/hooks/useAuth.tsx')!.text.replace("'@supabase/supabase-js'", "'../lib/amplify-client'"))
     expect(text('src/integrations/supabase/client.ts')).toContain('import.meta.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY'); expect(text('src/lib/amplify-client.ts')).toContain('HAS_SIGNUP_STEP: boolean = true')
@@ -65,7 +65,7 @@ describe('download', () => {
   }, 40_000)
   it('refuses to build when anything is looser', async () => {
     const r = await run(sample('crewboard')); r.verdicts['jobs.select.stranger'] = 'looser'
-    expect(() => bundleFiles('x', r)).toThrow('Blocked')
+    await expect(bundleFiles('x', r)).rejects.toThrow('Blocked')
   }, 40_000)
   it('handles the usual Vite config shapes and gives up on strange ones', () => {
     const ok = [`export default { plugins: [] }`, `export default defineConfig({ plugins: [] })`, `export default defineConfig(({ mode }) => ({ plugins: [] }))`, `export default defineConfig(() => { return { define: { A: '1' } } })`]

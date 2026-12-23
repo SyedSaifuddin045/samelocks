@@ -3,10 +3,15 @@ import { Readable } from 'node:stream'
 import { Refusal, handler, json, limiter } from './http.ts'
 
 export interface TextFile { path: string; text: string }
-export interface RepoFiles { repo: string; commit: string | null; root: string; sql: { path: string; sql: string }[]; code: TextFile[]; skipped: number }
+export interface RepoFiles { repo: string; commit: string | null; root: string; sql: { path: string; sql: string }[]; code: TextFile[]; skipped: number
+  /** `samelocks.json` and the `migrations/*.sql` beside it, for `readMove()`. Null when the repo was never moved. */
+  moved: TextFile[] | null
+  /** The `migrations/*.sql` of an Amplify Gen 3 project, for `checkProject()`. Null when it is not one. */
+  amplify: { path: string; sql: string }[] | null }
 
 const LIMIT = { download: 40e6, unpacked: 300e6, file: 500e3, total: 4e6, files: 3000, ms: 20_000 }
 const MIGRATION = /^(.*?)supabase\/migrations\/[^/]+\.sql$/
+const SAVED = /(^|\/)samelocks\.json$/, CONFIG = /(^|\/)amplify\.jsonc$/, ANY_MIGRATION = /(^|\/)migrations\/[^/]+\.sql$/
 const CODE = /(\.[cm]?[jt]sx?|\.vue|\.svelte|(^|\/)package\.json)$/
 const NEVER = /(^|\/)(node_modules|dist|build|\.next|\.git|coverage|vendor)\/|\.min\.js$|(^|\/)\.env/
 
@@ -67,10 +72,17 @@ export async function fetchRepo(input: string, get: typeof fetch = fetch): Promi
 
   const tooLarge = () => new Refusal(413, 'too_large', 'This repo is too large to read here.')
   let down = 0, total = 0, skipped = 0, commit: string | null = null
-  const files: TextFile[] = []
+  const files: TextFile[] = [], beside: TextFile[] = [], left: string[] = []
+  let extra = 0
   async function* capped(body: AsyncIterable<Uint8Array>) { for await (const c of body) { down += c.length; if (down > LIMIT.download) throw tooLarge(); yield c } }
   const want = (path: string, size: number) => {
-    if (NEVER.test(path) || !(MIGRATION.test(path) || CODE.test(path))) return false
+    if (NEVER.test(path)) return false
+    if (!MIGRATION.test(path) && !CODE.test(path)) {
+      // Many repos have a migrations folder that is not ours. Until samelocks.json or amplify.jsonc is found, it must not count against the limits.
+      if (!SAVED.test(path) && !CONFIG.test(path) && !ANY_MIGRATION.test(path)) return false
+      if (size > LIMIT.file || extra + size > LIMIT.total) { left.push(path); return false }
+      extra += size; return true
+    }
     if (size > LIMIT.file) { skipped++; return false }
     return true
   }
@@ -78,6 +90,7 @@ export async function fetchRepo(input: string, get: typeof fetch = fetch): Promi
     const source = Readable.from(capped(res.body as unknown as AsyncIterable<Uint8Array>)), gunzip = createGunzip()
     source.on('error', (e) => gunzip.destroy(e))
     for await (const f of untar(source.pipe(gunzip), want, (sha) => (commit = sha))) {
+      if (!MIGRATION.test(f.path) && !CODE.test(f.path)) { beside.push(f); continue }
       total += Buffer.byteLength(f.text)
       if (total > LIMIT.total || files.length >= LIMIT.files) throw tooLarge()
       files.push(f)
@@ -86,13 +99,24 @@ export async function fetchRepo(input: string, get: typeof fetch = fetch): Promi
     if (e instanceof Refusal) throw e
     throw signal.aborted ? new Refusal(504, 'too_slow', 'This repo took too long to download.') : new Refusal(502, 'unreadable', 'GitHub sent something we could not read.')
   }
+  const seen = [...beside.map((f) => f.path), ...left]
+  const holding = (file: RegExp, name: string) => seen.filter((p) => file.test(p)).map((p) => p.slice(0, -name.length)).sort((a, b) => a.length - b.length || (a < b ? -1 : 1))
+  const inProject = (dir: string) => (p: string) => p.startsWith(dir) && /^migrations\/[^/]+\.sql$/.test(p.slice(dir.length))
+  const homes = holding(SAVED, 'samelocks.json'), configs = holding(CONFIG, 'amplify.jsonc'), projects = configs.filter((d) => seen.some(inProject(d)))
   const roots = files.map((f) => MIGRATION.exec(f.path)?.[1]).filter((r): r is string => r !== undefined)
-  if (!roots.length) throw new Refusal(422, 'no_migrations', 'This app\'s database rules are not in the repo. Run "supabase db pull" in the project, commit the supabase/migrations folder, and try again.')
+  if (!roots.length && !homes.length && configs.length && !projects.length) throw new Refusal(422, 'no_database', 'This Amplify project has no migrations, so it has no database rules to check.')
+  if (!roots.length && !homes.length && !projects.length) throw new Refusal(422, 'no_migrations', 'This app\'s database rules are not in the repo. Run "supabase db pull" in the project, commit the supabase/migrations folder, and try again.')
   // In a repo with several apps, take the one with the most migrations.
-  const root = [...new Set(roots)].sort((a, b) => roots.filter((r) => r === b).length - roots.filter((r) => r === a).length || a.length - b.length)[0]!
+  const root = [...new Set(roots)].sort((a, b) => roots.filter((r) => r === b).length - roots.filter((r) => r === a).length || a.length - b.length)[0] ?? homes[0] ?? projects[0]!
+  const home = homes.includes(root) ? root : homes[0], project = projects.includes(root) ? root : projects[0]
+  const inHome = (p: string) => home !== undefined && p.startsWith(home) && /^(samelocks\.json|migrations\/[^/]+\.sql)$/.test(p.slice(home.length))
+  // A missing file would look like one the owner deleted, so say what really happened.
+  if (left.some(inHome) || (project !== undefined && left.some(inProject(project)))) throw tooLarge()
+  const amplify = project === undefined ? null : beside.filter((f) => inProject(project)(f.path)).map((f) => ({ path: f.path.slice(project.length), sql: f.text }))
+  const moved = home === undefined ? null : beside.filter((f) => inHome(f.path)).map((f) => ({ path: f.path.slice(home.length), text: f.text }))
   const mine = files.filter((f) => f.path.startsWith(root)).map((f) => ({ path: f.path.slice(root.length), text: f.text }))
   const isSql = (f: TextFile) => /^supabase\/migrations\/[^/]+\.sql$/.test(f.path)
-  return { repo: `${owner}/${name}`, commit, root, sql: mine.filter(isSql).map((f) => ({ path: f.path, sql: f.text })), code: mine.filter((f) => !isSql(f)), skipped }
+  return { repo: `${owner}/${name}`, commit, root, sql: mine.filter(isSql).map((f) => ({ path: f.path, sql: f.text })), code: mine.filter((f) => !isSql(f)), skipped, moved, amplify }
 }
 
 const slow = limiter(10, 60_000)

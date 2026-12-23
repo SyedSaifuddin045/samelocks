@@ -3,19 +3,22 @@
  * Run from a folder holding amplify.jsonc, after `aws amplifygen3 local run`:
  *   node <repo>/packages/engine/test/live.mts <sample migrations folder> [--accepted]
  * With --preview, tests the app's deployed preview instead. It replaces every row, so it only accepts an empty database.
+ * With --project, the folder holds an Amplify project's own migrations, which are tested as they are.
  * With --write, puts the generated migrations in ./migrations and stops, ready for `local run`.
  */
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DETAILS, callArgs, hasAdmin, insertSql, powerColumns, readPlans, rowFor, value } from '../src/attack.ts'
-import { ACTIONS, PEOPLE, PROMOTIONS, cellKey, check, loadTarget, type Cell, type Person } from '../src/index.ts'
+import { DETAILS, ME, callArgs, hasAdmin, insertSql, isAdminList, powerColumns, rowHolders, readPlans, rowFor, value } from '../src/attack.ts'
+import { ACTIONS, PEOPLE, PROMOTIONS, cellKey, check, checkProject, loadTarget, type Cell, type Person } from '../src/index.ts'
 
 const dir = process.argv[2]
 if (!dir) throw new Error('Give the sample migrations folder')
 const files = readdirSync(dir).map((path) => ({ path, sql: readFileSync(join(dir, path), 'utf8') }))
-const first = await check(files)
+const own = process.argv.includes('--project') ? await checkProject(files) : null
+if (own?.errors.length) throw new Error(JSON.stringify(own.errors))
+const first = own ? { translation: { ...own.project, signup: null, proposals: [] }, source: own.grid, target: own.grid } : await check(files)
 const report = process.argv.includes('--accepted') ? await check(files, { acceptOwnerPolicies: first.translation.proposals.map((p) => p.table) }) : first
 if (process.argv.includes('--write')) { mkdirSync('migrations', { recursive: true }); for (const f of report.translation.files) writeFileSync(f.path, f.sql); process.exit(0) }
 const userIds = new Set(Object.keys(report.translation.userIds))
@@ -62,7 +65,7 @@ const ordered: typeof plans = []
 const place = (p: (typeof plans)[number]) => { if (ordered.includes(p)) return; for (const f of Object.values(p.fks)) if (f.table !== p.table) place(plans.find((x) => x.table === f.table)!); ordered.push(p) }
 plans.forEach(place)
 const wipe = [...ordered].reverse().map((p) => `delete from public."${p.table}";`).join(' ')
-const fill = ordered.flatMap((p) => (people.filter((p) => p !== 'stranger') as ('owner' | 'other' | 'admin')[]).map((who) => `${insertSql(plans, userIds, w, p, who)};`)).join(' ')
+const fill = ordered.flatMap((p) => rowHolders(plans, userIds, p).map((who) => `${insertSql(plans, userIds, w, p, who)};`)).join(' ')
 if (preview) for (const p of plans) if (Number(/"n":\s*"?(\d+)/.exec(sql(`select count(*) as n from public."${p.table}"`))?.[1] ?? NaN) !== 0) throw new Error(`${p.table} is not empty. This test replaces every row, so it stopped.`)
 // They signed up long ago, so the signup step is behind them.
 if (report.translation.signup) for (const p of [owner, other, admin]) await call('POST', '/rest/rpc/complete_signup', { jwt: p.jwt, body: { _meta: DETAILS } })
@@ -83,6 +86,8 @@ for (const p of ordered) {
     const referenced = plans.some((x) => Object.values(x.fks).some((f) => f.table === p.table)), clear = action === 'insert' && (oneEach || !referenced)
     if (!clear) reset()
     else if (state !== `gap:${p.table}`) { reset(); state = `gap:${p.table}`; sql(oneEach ? `do $wipe$ begin ${wipe} end $wipe$` : `delete from public."${p.table}" where ${keys.map((k) => `"${k}" = '${value(plans, userIds, w, p.table, k, 'owner')}'`).join(' and ')}`) }
+    // Only the admin is on an admin list, so put the owner there to have a row to reach for.
+    if (isAdminList(p, userIds) && action !== 'insert') { state = 'changed'; reset(); sql(insertSql(plans, userIds, w, p, 'owner')!); state = 'changed' }
     const r = await ({
       select: () => call('GET', `/rest/${p.table}?${query}`, { jwt }),
       insert: () => call('POST', `/rest/${p.table}`, { jwt, prefer: 'return=minimal', body: rowFor(plans, userIds, w, p, 'fresh') }),
@@ -113,10 +118,10 @@ state = 'changed' // The functions above may have written rows.
 for (const p of ordered) for (const route of powerColumns(p, userIds).length ? PROMOTIONS : []) {
   const mine = p.cols.filter((c) => userIds.has(`${p.table}.${c.name}`)).map((c) => c.name), seen: string[] = []
   let won = 0
-  for (const { column, values } of powerColumns(p, userIds)) for (const power of values) {
+  for (const { column, values } of powerColumns(p, userIds)) for (const wanted of values) {
     reset()
     state = 'changed'
-    const me = route === 'self-update' ? other : await signUp('sam')
+    const me = route === 'self-update' ? other : await signUp('sam'), power = wanted === ME ? me.id : wanted
     const r = route === 'self-update' ? await call('PATCH', `/rest/${p.table}?${(p.pk.length ? p.pk : mine).map((k) => `${k}=eq.${value(plans, userIds, w, p.table, k, 'other')}`).join('&')}`, { jwt: me.jwt, body: { [column]: power } })
       : route === 'self-insert' ? await (async () => {
         const add = () => call('POST', `/rest/${p.table}`, { jwt: me.jwt, prefer: 'return=minimal', body: { ...rowFor(plans, userIds, { ids: { ...w.ids, owner: me.id } }, p, 'fresh'), [column]: power } })

@@ -80,19 +80,34 @@ export async function runProbe({ plans, userIds, expected }: ProbePlan, t: Probe
   return { cells, matched: all.filter((c) => c.result === c.expected).length, total: all.length, ms: Date.now() - began }
 }
 
+/** Always the same shape, whatever happened. */
+export interface ProbeState {
+  /** Of the most recent attempt. */
+  state: 'never' | 'running' | 'done' | 'failed'
+  /** The last run that finished, even when a newer one failed. */
+  last: { finished_at: string; result: ProbeResult } | null
+  /** When a new one may start. Null means now. */
+  next_at: string | null
+}
+
 /**
- * GET /api/probe returns the last run. POST starts a new one, at most every ten
- * minutes for all visitors together; otherwise it returns the last run too.
+ * GET /api/probe returns the current state. POST starts a run, at most every ten
+ * minutes for all visitors together, then returns the state. During the wait it
+ * returns the state too, which is not an error.
  */
 export function probeRoutes(rpc: Rpc, run: () => Promise<ProbeResult>) {
-  const last = async (fresh = false) => { const r = await rpc('last_probe') as { finished_at: string; result: ProbeResult } | null; return json(r ? { ...r, fresh } : { result: null, message: 'No check has finished yet.' }) }
+  const state = async () => json(await rpc('last_probe') as ProbeState)
   return {
-    GET: handler(() => last()),
+    GET: handler(state),
     POST: handler(async () => {
       const id = await rpc('claim_probe') as number | null
-      if (id === null) return last()
-      try { await rpc('finish_probe', { _id: id, _result: await run() }) } catch (e) { console.error(e); return last() }
-      return last(true)
+      if (id === null) return state()
+      try { await rpc('finish_probe', { _id: id, _result: await run() }) } catch (e) {
+        console.error(e)
+        // Without a result, this records a failure. If even that fails, the run counts as failed after two minutes.
+        await rpc('finish_probe', { _id: id, _result: null }).catch(console.error)
+      }
+      return state()
     }),
   }
 }

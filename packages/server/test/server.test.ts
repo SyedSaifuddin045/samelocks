@@ -1,6 +1,8 @@
 import { gzipSync } from 'node:zlib'
-import { describe, expect, it } from 'vitest'
-import { fetchRepo, parseUrl, probeRoutes, readReceipt, receiptRoutes } from '../src/index.ts'
+import { readFileSync } from 'node:fs'
+import { loadTarget, compare } from '@samelocks/engine'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { fetchRepo, parseUrl, probeRoutes, readReceipt, receiptRoutes, type ProbeResult, type ProbeState, type Rpc } from '../src/index.ts'
 
 function tar(files: Record<string, string>, sha = 'a'.repeat(40)) {
   const block = (name: string, body: string, type = '0') => {
@@ -35,26 +37,113 @@ describe('reading a repo', () => {
     expect(await code(fetchRepo('github.com/a/b', (async () => { throw new Error('down') }) as unknown as typeof fetch))).toBe('github_down')
     expect(await code(fetchRepo('github.com/a/b', serve(tar(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/${i}.ts`, 'x'.repeat(400e3)]))))))).toBe('too_large')
   })
+  const L = 'samelocks.json', N = 'migrations/2_b.sql'
+  it('brings back a moved project, with or without its old migrations', async () => {
+    const both = await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', [L]: '{}', [N]: 'new', 'migrations/deep/3.sql': 'x', 'src/a.ts': '' })))
+    expect(both.sql).toEqual([{ path: M, sql: 'old' }]); expect(both.moved!.sort((a, b) => (a.path < b.path ? -1 : 1))).toEqual([{ path: N, text: 'new' }, { path: L, text: '{}' }]); expect(both.code.map((f) => f.path)).toEqual(['src/a.ts'])
+    const only = await fetchRepo('github.com/a/b', serve(tar({ [`apps/x/${L}`]: '{}', [`apps/x/${N}`]: 'new', [N]: 'not ours', [`apps/y/${N}`]: 'not ours', 'apps/x/src/a.ts': '' })))
+    expect(only.sql).toEqual([]); expect(only.root).toBe('apps/x/'); expect(only.moved!.map((f) => [f.path, f.text]).sort()).toEqual([[N, 'new'], [L, '{}']]); expect(only.code.map((f) => f.path)).toEqual(['src/a.ts'])
+    expect((await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', [N]: 'not ours' })))).moved).toBeNull()
+  })
+  it('reads any Amplify project, and only the migrations beside its settings', async () => {
+    const r = await fetchRepo('github.com/a/b', serve(tar({ 'amplify.jsonc': '{}', [N]: 'new', 'migrations/deep/3.sql': 'x', 'db/migrations/1.sql': 'not it', 'src/a.ts': '' })))
+    expect(r).toMatchObject({ root: '', sql: [], moved: null, amplify: [{ path: N, sql: 'new' }] }); expect(r.code.map((f) => f.path)).toEqual(['src/a.ts'])
+    const inner = await fetchRepo('github.com/a/b', serve(tar({ 'amplify.jsonc': '{}', 'web/amplify.jsonc': '{}', [`web/${N}`]: 'new', [`old/${N}`]: 'not it' }))); expect([inner.root, inner.amplify]).toEqual(['web/', [{ path: N, sql: 'new' }]])
+    const both = await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', 'amplify.jsonc': '{}', [L]: '{}', [N]: 'new' }))); expect([both.sql.length, both.moved!.length, both.amplify!.length]).toEqual([1, 2, 1])
+    expect((await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', [N]: 'not Amplify' })))).amplify).toBeNull()
+    expect(await code(fetchRepo('github.com/a/b', serve(tar({ 'amplify.jsonc': '{}', 'src/a.ts': '' }))))).toBe('no_database')
+  })
+  it('is not put off by a large migrations folder that is not ours, but never hides a missing file of ours', async () => {
+    const big = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`migrations/${i}.sql`, 'x'.repeat(400e3)]))
+    expect((await fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', ...big })))).moved).toBeNull()
+    expect(await code(fetchRepo('github.com/a/b', serve(tar({ [M]: 'old', ...big, [L]: '{}' }))))).toBe('too_large')
+    expect(await code(fetchRepo('github.com/a/b', serve(tar({ 'amplify.jsonc': '{}', [N]: 'x'.repeat(600e3) }))))).toBe('too_large')
+    expect(await code(fetchRepo('github.com/a/b', serve(tar({ [L]: 'x'.repeat(600e3) }))))).toBe('too_large')
+  })
   it('stops a zip bomb', async () => { expect(await code(fetchRepo('github.com/a/b', serve(gzipSync(Buffer.alloc(310e6)))))).toBe('too_large') }, 20_000)
 })
 
-const good = { source: { kind: 'sample', name: 'crewboard', commit: null }, verdicts: { 'jobs.select.owner': 'same' }, checklist: { carried: 1, changed: 0, 'needs-you': 0, 'could-not-read': 0 }, passed: true }
+const good = { source: { kind: 'sample', name: 'crewboard', commit: null }, cells: { 'jobs.select.owner': ['allow', 'allow', 'same'] }, checklist: { carried: 1, changed: 0, 'needs-you': 0, 'could-not-read': 0 }, passed: true }
 describe('saved results', () => {
   it('refuses anything malformed, and drops extra fields', () => {
     expect(readReceipt({ ...good, note: '<script>' })).toEqual(good)
-    const raised = { ...good, verdicts: { 'profiles.self-update.other': 'same', 'profiles.self-insert.other': 'same', 'profiles.self-signup.other': 'same' } }
+    const raised = { ...good, cells: { 'profiles.self-update.other': ['deny', 'deny', 'same'], 'profiles.self-insert.other': ['allow', 'deny', 'stricter'], 'profiles.self-signup.other': ['deny', 'deny', 'same'] } }
     expect(readReceipt(raised)).toEqual(raised)
-    for (const bad of [null, [], {}, { ...good, source: { kind: 'repo', name: 'https://evil' } }, { ...good, verdicts: {} }, { ...good, verdicts: { '<b>.select.owner': 'same' } }, { ...good, verdicts: { 'a.select.owner': 'fine' } }, { ...good, checklist: { ...good.checklist, carried: -1 } }]) expect(() => readReceipt(bad)).toThrow()
+    for (const bad of [null, [], {}, { ...good, source: { kind: 'repo', name: 'https://evil' } }, { ...good, cells: {} }, { ...good, cells: undefined, verdicts: { 'a.select.owner': 'same' } }, ...['same', ['allow', 'allow'], ['allow', 'allow', 'same', 'x'], ['allow', 'allow', 'fine'], ['yes', 'allow', 'same'], [['allow'], 'allow', 'same'], ['constructor', 'x', 'same']].map((c) => ({ ...good, cells: { 'a.select.owner': c } })), { ...good, cells: { '<b>.select.owner': ['deny', 'deny', 'same'] } }, { ...good, checklist: { ...good.checklist, carried: -1 } }]) expect(() => readReceipt(bad)).toThrow()
   })
-  it('never records a pass that the grid contradicts', () => { for (const v of ['looser', 'untested']) expect(readReceipt({ ...good, verdicts: { 'a.select.owner': v } }).passed).toBe(false) })
+  it('never records a pass that the grid contradicts', () => { for (const c of [['deny', 'allow', 'looser'], ['allow', 'allow', 'looser'], ['untested', 'deny', 'untested']]) expect(readReceipt({ ...good, cells: { 'a.select.owner': c } }).passed).toBe(false) })
+  it('takes exactly the combinations compare() can give', () => {
+    const results = ['allow', 'deny', 'untested'] as const, can = new Set<string>()
+    for (const a of results) for (const b of results) for (const x of [0, 1, 2]) for (const y of [0, 1, 2]) can.add([a, b, compare({ k: { result: a, detail: '', ...(a === 'allow' && { seen: x + 1 }) } }, { k: { result: b, detail: '', ...(b === 'allow' && { seen: y + 1 }) } }).k].join())
+    for (const a of results) for (const b of results) for (const v of ['same', 'stricter', 'looser', 'untested']) {
+      let took = true; try { readReceipt({ ...good, cells: { 'a.select.owner': [a, b, v] } }) } catch { took = false }
+      expect(took, `${a} ${b} ${v}`).toBe(can.has([a, b, v].join()))
+    }
+  })
   it('answers in plain words', async () => {
     const routes = receiptRoutes(async (name) => (name === 'save_receipt' ? false : null)), post = (body: string) => routes.POST(new Request('http://x/', { method: 'POST', body }))
     expect((await post(JSON.stringify(good))).status).toBe(429); expect((await post('{')).status).toBe(400); expect((await post('x'.repeat(3e5))).status).toBe(400)
     expect((await routes.GET(new Request('http://x/?id=../../etc'))).status).toBe(404)
   })
 })
-it('falls back to the last live check when a new one fails', async () => {
-  const old = { finished_at: 'then', result: { matched: 60 } }
-  const r = await probeRoutes(async (n) => (n === 'claim_probe' ? 1 : old), async () => { throw new Error('asleep') }).POST(new Request('http://x/'))
-  expect(await r.json()).toEqual({ ...old, fresh: false })
+
+/** The site's own database file, loaded by the same rules Amplify applies, and called as the server. */
+describe('the site database', () => {
+  let w: Awaited<ReturnType<typeof loadTarget>>
+  beforeAll(async () => { w = await loadTarget([{ path: 'migrations/1.sql', sql: readFileSync(new URL('../../../site/migrations/20261224090000_results.sql', import.meta.url), 'utf8') }]); expect(w.errors).toEqual([]) }, 30_000)
+  afterAll(() => w.db.close())
+  const as = async (role: string, name: string, args: Record<string, unknown> = {}) => {
+    await w.db.exec(`set role ${role}`)
+    try { return (await w.db.query<{ r: unknown }>(`select public.${name}(${Object.keys(args).map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`, Object.values(args))).rows[0]!.r } finally { await w.db.exec('reset role') }
+  }
+  const rpc: Rpc = (name, args) => as('service_role', name, args)
+  const result = { cells: {}, matched: 60, total: 60, ms: 5 } as ProbeResult, ok = async () => result
+  const post = async (run = ok) => { const r = await probeRoutes(rpc, run).POST(new Request('http://x/')); expect(r.status).toBe(200); return (await r.json()) as ProbeState }
+  const get = async () => (await (await probeRoutes(rpc, ok).GET(new Request('http://x/'))).json()) as ProbeState
+  const age = (minutes: number) => w.db.exec(`update public.probe_runs set started_at = started_at - interval '${minutes} minutes'`)
+  const soon = (s: ProbeState) => { const m = (Date.parse(s.next_at!) - Date.now()) / 60_000; return m > 9 && m <= 10.1 }
+
+  it('goes through every state of the live check in one shape', async () => {
+    expect(await get()).toEqual({ state: 'never', last: null, next_at: null })
+    let seen!: ProbeState
+    const first = await post(async () => { seen = await get(); return result })
+    expect(seen).toMatchObject({ state: 'running', last: null }); expect(soon(seen)).toBe(true)
+    expect(first).toMatchObject({ state: 'done', last: { result } }); expect(soon(first)).toBe(true)
+    // Someone else asks during the wait: same answer, no new run, no error.
+    expect(await post(async () => { throw new Error('must not run') })).toEqual(first)
+    await age(9); expect((await get()).next_at).not.toBeNull()
+    await age(2); expect(await get()).toEqual({ ...first, next_at: null })
+    // A failure keeps the last good result and still uses up the ten minutes.
+    const failed = await post(async () => { throw new Error('asleep') })
+    expect(failed).toEqual({ state: 'failed', last: first.last, next_at: failed.next_at }); expect(soon(failed)).toBe(true)
+    await age(11)
+    // The server stopped partway: nothing was ever recorded.
+    await rpc('claim_probe'); expect((await get()).state).toBe('running'); await age(1); expect((await get()).state).toBe('running'); await age(1.1); expect(await get()).toMatchObject({ state: 'failed', last: first.last })
+    await age(9); expect(await post()).toMatchObject({ state: 'done' })
+  })
+  it('never starts two at once, and agrees with the countdown at every minute', async () => {
+    await w.db.exec('delete from public.probe_runs'); expect(typeof (await rpc('claim_probe'))).toBe('number')
+    for (let m = 0; m < 12; m++) { const { next_at } = await get(); const id = await rpc('claim_probe'); expect(id === null, `minute ${m}`).toBe(next_at !== null); if (id !== null) return expect(m).toBeGreaterThanOrEqual(10); await age(1) }
+    expect.unreachable()
+  })
+  it('counts a run as failed even if saving its result breaks', async () => {
+    await w.db.exec('delete from public.probe_runs'); let once = true
+    const flaky: Rpc = (n, a) => { if (n === 'finish_probe' && once) { once = false; throw new Error('database blip') } return rpc(n, a) }
+    expect((await (await probeRoutes(flaky, ok).POST(new Request('http://x/'))).json()).state).toBe('failed')
+  })
+  it('is closed to visitors and signed-in users', async () => {
+    for (const role of ['anon', 'authenticated']) {
+      for (const [f, a] of [['last_probe', {}], ['next_probe_at', {}], ['claim_probe', {}], ['finish_probe', { _id: 1, _result: null }], ['read_receipt', { _id: 'x' }], ['save_receipt', { _id: 'x', _payload: {} }]] as const) await expect(as(role, f, a), `${role} ${f}`).rejects.toMatchObject({ code: '42501' })
+      for (const t of ['receipts', 'probe_runs']) { await w.db.exec(`set role ${role}`); await expect(w.db.query(`select * from public.${t}`)).rejects.toMatchObject({ code: '42501' }); await w.db.exec('reset role') }
+    }
+  })
+  it('saves and returns 3,000 permissions with long names, and stops when a day is full', async () => {
+    const letters = (n: number) => Array.from({ length: 150 }, (_, i) => String.fromCharCode(97 + ((n * 31 + i * (n % 23 + 1)) % 26))).join('').slice(6) + String(n).padStart(6, '0')
+    const cells = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`${letters(i)}.self-signup.stranger`, ['untested', 'untested', 'untested']])), body = JSON.stringify({ ...good, cells })
+    const routes = receiptRoutes(rpc), saved = await routes.POST(new Request('http://x/', { method: 'POST', body }))
+    expect([Object.keys(cells).length, saved.status]).toEqual([3000, 201])
+    const back = await (await routes.GET(new Request(`http://x/?id=${(await saved.json()).id}`))).json(); expect(back.cells).toEqual(cells); expect(back.passed).toBe(false)
+    await w.db.exec(`insert into public.receipts (id, payload) select lpad(i::text, 12, '0'), '{}' from generate_series(1, 499) i`)
+    expect((await routes.POST(new Request('http://x/', { method: 'POST', body: JSON.stringify(good) }))).status).toBe(429)
+  }, 30_000)
 })

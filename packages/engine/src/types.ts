@@ -2,7 +2,13 @@ export interface SqlFile { path: string; sql: string }
 export type Status = 'carried' | 'changed' | 'needs-you' | 'could-not-read'
 /** One thing found in the source. Everything found gets exactly one status. */
 export interface Finding { status: Status; what: string; why: string; file: string; line: number }
-export interface OwnerPolicyProposal { table: string; column: string; sql: string; why: string }
+export interface OwnerPolicyProposal {
+  table: string; column: string; why: string
+  /** For the translated project. */
+  sql: string
+  /** For the original Supabase project, to close the table today. Set by `check()` only after trying it there. */
+  original?: string
+}
 /** What the attack needs to know about a function: which column each argument stands for. */
 export interface Callable { name: string; args: { name: string; column: string | null; userId: boolean }[] }
 export interface Translation {

@@ -6,13 +6,19 @@ import { loadTarget, type LoadError, type World } from './simulate.ts'
 import { parseFile } from './sql.ts'
 import { Tracer } from './trace.ts'
 import { USER_ID_NAMES } from './translate.ts'
-import { PROMOTIONS, cellKey, type Callable, type Grid, type Translation, type Verdict } from './types.ts'
+import { PROMOTIONS, cellKey, type Callable, type Grid, type SqlFile, type Translation, type Verdict } from './types.ts'
 
 /**
  * Tests one new migration for an app SameLocks has already translated: attack it
  * as it is, attack it with the change, and report anyone new who gets in.
  */
-export interface ChangeInput { translation: Pick<Translation, 'files' | 'userIds' | 'callables'>; change: string }
+export interface ChangeInput {
+  translation: Pick<Translation, 'files' | 'userIds' | 'callables'>; change: string
+  /** The migration's own path, when it has one. Used in errors. */
+  path?: string
+}
+/** From `readMove()`: the moved project, and the migrations added since. */
+export interface ChangesInput { base: ChangeInput['translation']; later: SqlFile[] }
 /** `new` and `removed` have nothing to compare with. */
 export type ChangeVerdict = Verdict | 'new' | 'removed'
 export interface ChangeNote { what: string; why: string }
@@ -30,13 +36,14 @@ export interface ChangeReport {
   added: Exposure[]
   notes: ChangeNote[]
   errors: LoadError[]
+  /** What the app holds with this change in it, for testing the next one. */
+  userIds: Translation['userIds']; callables: Callable[]
 }
-const FILE = 'your change'
 
 /** Statements that would step outside the test, or that Amplify refuses. */
-async function refuse(sql: string): Promise<LoadError[]> {
+async function refuse(FILE: string, sql: string, empty: boolean): Promise<LoadError[]> {
   const stmts = await parseFile({ path: FILE, sql })
-  if (!stmts.length) return [{ file: FILE, line: 1, statement: '', message: 'There is no SQL here to test.' }]
+  if (!stmts.length && !empty) return [{ file: FILE, line: 1, statement: '', message: 'There is no SQL here to test.' }]
   return stmts.flatMap((s) => {
     const why = s.kind === 'TransactionStmt' ? 'Amplify already runs each migration as one transaction, and refuses begin and commit.'
       : s.kind === 'VariableSetStmt' ? 'Settings such as role and row_security cannot be tested here. Remove this line.' : unsupported(s)
@@ -45,28 +52,37 @@ async function refuse(sql: string): Promise<LoadError[]> {
 }
 
 /** Finds user IDs and functions again, now including the ones the change adds. */
-async function understand({ translation, change }: ChangeInput, cat: Catalog) {
+export async function understand(translation: ChangeInput['translation'], cat: Catalog, isNew: (file: string) => boolean) {
   const known = new Set(Object.keys(translation.userIds)), tracer = new Tracer(cat)
   for (const key of known) { const dot = key.lastIndexOf('.'); tracer.markColumn(key.slice(0, dot), key.slice(dot + 1)) }
   await tracer.run()
-  const userIds = new Set(known), addedColumns: string[] = []
+  const userIds: Translation['userIds'] = { ...translation.userIds }
   for (const t of cat.tables.values()) for (const c of t.columns.values()) {
     const key = `${t.name}.${c.name}`
-    if (c.file === FILE) addedColumns.push(key)
-    if (tracer.isUserColumn(t.name, c.name)) userIds.add(key)
-    else if (c.file === FILE && c.type === 'text' && USER_ID_NAMES.test(c.name) && !cat.fks.some((f) => f.table === t.name && f.column === c.name)) { userIds.add(key); tracer.markColumn(t.name, c.name) }
+    if (tracer.isUserColumn(t.name, c.name)) userIds[key] ??= 'traced'
+    else if (isNew(c.file) && c.type === 'text' && USER_ID_NAMES.test(c.name) && !cat.fks.some((f) => f.table === t.name && f.column === c.name)) { userIds[key] = 'by name'; tracer.markColumn(t.name, c.name) }
   }
-  const mine = [...cat.functions.values()].filter((f) => f.stmt.file === FILE && f.returns !== 'trigger' && !f.name.includes('.'))
+  const mine = [...cat.functions.values()].filter((f) => isNew(f.stmt.file) && f.returns !== 'trigger' && !f.name.includes('.'))
   const fresh = mine.map((f): Callable => ({ name: f.name, args: f.args.map((a, i) => ({ name: a.name, column: tracer.columnFor(`a:${f.key}.${i}`), userId: tracer.isUserId(`a:${f.key}.${i}`) || (a.type === 'text' && USER_ID_NAMES.test(a.name)) })) }))
   const callables = [...translation.callables.filter((c) => !fresh.some((f) => f.name === c.name)), ...fresh.filter((f, i) => fresh.findIndex((x) => x.name === f.name) === i)]
-  return { userIds, callables, statements: await parseFile({ path: FILE, sql: change }) }
+  return { userIds, callables }
 }
 
-const present = (callables: Callable[], facts: Facts, extra: string[] = []) => [...callables, ...extra.map((name) => ({ name, args: [] }))].filter((c) => facts.kinds.get(c.name) === 'function')
+/** Ours: it only ever acts on the person calling it, and says nothing about whose data is reachable. */
+export const SIGNUP = 'complete_signup', SIGNUPS = 'private.signups'
+/**
+ * The functions to call. One made inside a DO block, or left out of samelocks.json,
+ * is not in the list we were given, but it is in the database, so it is tried too.
+ */
+export const present = (callables: Callable[], facts: Facts): Callable[] => [
+  ...callables.filter((c) => facts.kinds.get(c.name) === 'function'),
+  ...[...facts.kinds].filter(([n, k]) => k === 'function' && !(n === SIGNUP && facts.elsewhere.has(SIGNUPS)) && !callables.some((c) => c.name === n)).map(([name]) => ({ name, args: [] })),
+]
 
 export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 'after', key: string, cell: Grid[string]) => void): Promise<ChangeReport> {
-  const failed = (errors: LoadError[]): ChangeReport => ({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors })
-  const refused = await refuse(input.change)
+  const { userIds: knownIds, callables: known } = input.translation, FILE = input.path ?? 'your change'
+  const failed = (errors: LoadError[]): ChangeReport => ({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors, userIds: knownIds, callables: known })
+  const refused = await refuse(FILE, input.change, !!input.path)
   if (refused.length) return failed(refused)
   const files = [...input.translation.files, { path: FILE, sql: input.change }]
   const worlds: World[] = []
@@ -79,11 +95,9 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
     for (const w of worlds) await w.db.exec(`set search_path = "$user", public, extensions; set row_security = on`)
 
     const cat = await buildCatalog((await Promise.all(files.map(parseFile))).flat())
-    const { userIds, callables, statements } = await understand(input, cat)
+    const { userIds: ids, callables } = await understand(input.translation, cat, (f) => f === FILE), statements = await parseFile({ path: FILE, sql: input.change }), userIds = new Set(Object.keys(ids))
     const was = await readFacts(a, userIds), is = await readFacts(b, userIds)
-    // A function made inside a DO block is not in the text we read, but it is in the database.
-    const hidden = [...is.kinds].filter(([n, k]) => k === 'function' && !was.kinds.has(n) && !callables.some((c) => c.name === n)).map(([n]) => n)
-    const now = present(callables, is, hidden)
+    const now = present(callables, is)
     const before = await attack(a, userIds, present(input.translation.callables, was), (k, c) => onCell?.('before', k, c))
     const after = await attack(b, userIds, now, (k, c) => onCell?.('after', k, c))
 
@@ -106,8 +120,24 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
     const outcome = all.includes('looser') || added.some((e) => ['unlocked', 'promotable'].includes(e.level)) ? 'opens'
       : notes.length || added.some((e) => ['public', 'shared', 'conditional'].includes(e.level)) ? 'review'
       : all.includes('untested') || !all.length || added.some((e) => e.level === 'unknown') ? 'untested' : 'clear'
-    return { outcome, before, after, verdicts, added, notes, errors: [] }
+    return { outcome, before, after, verdicts, added, notes, errors: [], userIds: ids, callables }
   } finally { await Promise.all(worlds.map((w) => w.db.close())) }
+}
+
+/**
+ * Tests several new migrations in order, each against everything before it.
+ * Stops after the first that fails, because nothing after it can be tested.
+ */
+export async function testChanges(base: ChangesInput['base'], later: ChangesInput['later'], onCell?: (path: string, side: 'before' | 'after', key: string, cell: Grid[string]) => void): Promise<{ path: string; report: ChangeReport }[]> {
+  const out: { path: string; report: ChangeReport }[] = []
+  let translation = base
+  for (const { path, sql } of later) {
+    const report = await testChange({ translation, change: sql, path }, (side, key, cell) => onCell?.(path, side, key, cell))
+    out.push({ path, report })
+    if (report.outcome === 'failed') break
+    translation = { files: [...translation.files, { path, sql }], userIds: report.userIds, callables: report.callables }
+  }
+  return out
 }
 
 /** What changed that the fixed test rows cannot settle. */
