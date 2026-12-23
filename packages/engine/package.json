@@ -1,1 +1,30 @@
-{"name":"@samelocks/engine","version":"0.1.0","private":true,"license":"Apache-2.0","type":"module","exports":"./src/index.ts","scripts":{"test":"vitest run","typecheck":"tsc --noEmit"},"dependencies":{"@electric-sql/pglite":"0.3.14","libpg-query":"17.8.3"},"devDependencies":{"@types/node":"^26.6.12","typescript":"^7.1.2","vitest":"^5.1.2"}}
+{
+  "name": "@samelocks/engine",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "template": "node scripts-template.mjs",
+    "test": "node scripts-template.mjs --check && vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@babel/parser": "8.1.9",
+    "@electric-sql/pglite": "0.3.14",
+    "fflate": "0.8.4",
+    "libpg-query": "17.8.3"
+  },
+  "devDependencies": {
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
+    "@babel/types": "^8.1.8",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

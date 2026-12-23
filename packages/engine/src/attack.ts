@@ -1,11 +1,13 @@
-import { ACTIONS, PEOPLE, cellKey, type Action, type Cell, type Grid, type Person, type Verdict } from './types.ts'
+import { ACTIONS, PEOPLE, cellKey, type Action, type Callable, type Cell, type Grid, type Person, type Verdict } from './types.ts'
 import type { World } from './simulate.ts'
 
 interface Col { table: string; name: string; type: string; category: string; nullable: boolean; has_default: boolean; identity: string; generated: string; labels: string[] | null }
-export interface Plan { table: string; cols: Col[]; pk: string[]; fks: Record<string, { table: string; column: string }>; checks: Record<string, string> }
+export interface Plan { table: string; cols: Col[]; pk: string[]; fks: Record<string, { table: string; column: string }>; checks: Record<string, string>; roleOptions?: Record<string, string[]> }
 
 const q = (s: string) => `"${s.replaceAll('"', '""')}"`
 const lit = (v: string | null) => (v === null ? 'null' : `'${v.replaceAll("'", "''")}'`)
+type Who = 'owner' | 'other' | 'admin' | 'fresh'
+const POWER = /admin|owner|super|moder|manager|staff|editor/i
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 
 export async function readPlans(w: World): Promise<Plan[]> {
@@ -26,20 +28,32 @@ export async function readPlans(w: World): Promise<Plan[]> {
     for (const c of own) {
       if (c.type === 'f' && c.to_schema === 'public') c.cols.forEach((col, i) => (plan.fks[col] = { table: c.to_table, column: c.to_cols[i]! }))
       const allowed = c.type === 'c' && c.cols?.length === 1 && /'([^']+)'/.exec(c.def)
-      if (allowed) plan.checks[c.cols[0]!] = allowed[1]!
+      if (allowed) { plan.checks[c.cols[0]!] = allowed[1]!; (plan.roleOptions ??= {})[c.cols[0]!] = [...c.def.matchAll(/'([^']+)'/g)].map((m) => m[1]!) }
     }
     return plan
   })
 }
 
+/** Marks who is an admin: `role` or `is_admin` in a table that also holds a user ID. */
+function isRoleColumn(plan: Plan, c: Col, userIds: Set<string>) {
+  if (!plan.cols.some((x) => userIds.has(`${plan.table}.${x.name}`))) return false
+  return c.category === 'B' ? /^is_?(super_?)?admin$/i.test(c.name) : (!!c.labels || c.category === 'S') && /^(\w+_)?role$/i.test(c.name)
+}
+export const hasAdmin = (plans: Plan[], userIds: Set<string>) => plans.some((p) => p.cols.some((c) => isRoleColumn(p, c, userIds)))
+
 /** A believable value for a column. Both databases get the same ones, apart from user IDs. `who` picks whose row it is. */
-export function value(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, table: string, name: string, who: 'owner' | 'other' | 'fresh', depth = 0): string | null | undefined {
+export function value(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, table: string, name: string, who: Who, depth = 0): string | null | undefined {
   const plan = plans.find((p) => p.table === table), c = plan?.cols.find((x) => x.name === name)
   if (!plan || !c) return undefined
-  if (userIds.has(`${table}.${name}`)) return w.ids[who === 'other' ? 'other' : 'owner']
+  if (userIds.has(`${table}.${name}`)) return w.ids[who === 'fresh' ? 'owner' : who]
   const fk = plan.fks[name]
   if (fk && depth < 8) return value(plans, userIds, w, fk.table, fk.column, who === 'fresh' ? 'owner' : who, depth + 1)
-  const n = { owner: 1001, other: 1002, fresh: 1003 }[who]
+  const n = { owner: 1001, other: 1002, fresh: 1003, admin: 1004 }[who]
+  if (isRoleColumn(plan, c, userIds)) {
+    if (c.category === 'B') return String(who === 'admin')
+    const options = c.labels ?? plan.roleOptions?.[name] ?? ['admin', 'user']
+    return who === 'admin' ? (options.find((o) => /admin|super/i.test(o)) ?? options.find((o) => POWER.test(o)) ?? options[0]!) : (options.find((o) => !POWER.test(o)) ?? options.at(-1)!)
+  }
   if (plan.checks[name]) return plan.checks[name]
   if (c.labels) return c.labels.at(-1)!
   if (c.type === 'uuid') return `${hash(table).toString(16).padStart(8, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -54,13 +68,13 @@ export function value(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>
 }
 
 /** The columns and values of one row, or null when no valid row can be invented. */
-export function rowFor(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, plan: Plan, who: 'owner' | 'other' | 'fresh'): Record<string, string | null> | null {
+export function rowFor(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, plan: Plan, who: Who): Record<string, string | null> | null {
   const row: Record<string, string | null> = {}
   for (const c of plan.cols) {
     if (c.generated) continue
     const isUser = userIds.has(`${plan.table}.${c.name}`)
     if (who === 'fresh' && !isUser && (c.identity || c.has_default)) continue
-    if (c.has_default && !isUser && !plan.pk.includes(c.name) && !plan.fks[c.name]) continue
+    if (c.has_default && !isUser && !isRoleColumn(plan, c, userIds) && !plan.pk.includes(c.name) && !plan.fks[c.name]) continue
     const v = value(plans, userIds, w, plan.table, c.name, who)
     if (v === undefined) return null
     row[c.name] = v
@@ -68,7 +82,7 @@ export function rowFor(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'
   return Object.keys(row).length ? row : null
 }
 
-export function insertSql(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, plan: Plan, who: 'owner' | 'other' | 'fresh'): string | null {
+export function insertSql(plans: Plan[], userIds: Set<string>, w: Pick<World, 'ids'>, plan: Plan, who: Who): string | null {
   const row = rowFor(plans, userIds, w, plan, who)
   return row && `insert into public.${q(plan.table)} (${Object.keys(row).map(q).join(', ')}) ${who === 'fresh' ? '' : 'overriding system value '}values (${Object.values(row).map(lit).join(', ')})`
 }
@@ -79,7 +93,7 @@ export interface Prepared { plans: Plan[]; userIds: Set<string>; unseeded: Map<s
 export async function seed(w: World, userIds: Set<string>): Promise<Prepared> {
   const plans = await readPlans(w), unseeded = new Map<string, string>()
   await w.db.exec('set session_replication_role = replica')
-  for (const p of plans) for (const who of ['owner', 'other'] as const) {
+  for (const p of plans) for (const who of hasAdmin(plans, userIds) ? (['owner', 'other', 'admin'] as const) : (['owner', 'other'] as const)) {
     const sql = insertSql(plans, userIds, w, p, who)
     if (!sql) { unseeded.set(p.table, 'could not invent a valid row'); continue }
     try { await w.db.exec(sql) } catch (e) { unseeded.set(p.table, (e as Error).message) }
@@ -88,7 +102,64 @@ export async function seed(w: World, userIds: Set<string>): Promise<Prepared> {
   return { plans, userIds, unseeded }
 }
 
-async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: Person): Promise<{ result: Cell; detail: string }> {
+async function become(w: World, person: Person) {
+  const uid = person === 'stranger' ? '' : w.ids[person], role = person === 'stranger' ? 'anon' : 'authenticated'
+  await w.db.exec(`select set_config('request.uid', ${lit(uid)}, true), set_config('request.role', '${role}', true), set_config('request.email', ${lit(uid && `${person}@example.com`)}, true); set local role ${role}`)
+}
+
+/** How many rows of a view each person sees. Both databases hold the same rows, so the counts compare. */
+async function probeView(w: World, view: string, person: Person): Promise<Grid[string]> {
+  await w.db.exec('begin')
+  try {
+    const total = (await w.db.query<{ n: number }>(`select count(*)::int as n from public.${q(view)}`)).rows[0]!.n
+    if (!total) return { result: 'untested', detail: 'the view is empty with our test rows' }
+    await become(w, person)
+    const n = (await w.db.query<{ n: number }>(`select count(*)::int as n from public.${q(view)}`)).rows[0]!.n
+    return { result: n ? 'allow' : 'deny', detail: `${n} of ${total} rows`, seen: n }
+  } catch (e) {
+    const { code, message } = e as { code?: string; message: string }
+    return { result: code === '42501' ? 'deny' : 'untested', detail: message }
+  } finally { await w.db.exec('rollback') }
+}
+
+/** Arguments that point at the owner's data, or the reason none could be made. */
+export function callArgs(s: Pick<Prepared, 'plans' | 'userIds'>, w: Pick<World, 'ids'>, f: Callable, types: string[], defaults: number): string[] | string {
+  const args: string[] = []
+  for (const [i, type] of types.entries()) {
+    if (i >= types.length - defaults && !f.args[i]?.userId) break
+    const a = f.args[i], [table, column] = a?.column?.split('.') ?? []
+    let v: string | null | undefined = a?.userId ? w.ids.owner : table && column ? value(s.plans, s.userIds, w, table, column, 'owner') : undefined
+    if (v == null) v = /char|text/.test(type) ? 'sample' : /int|numeric|real|double/.test(type) ? '1' : /bool/.test(type) ? 'true' : /json/.test(type) ? '{}' : /date|time/.test(type) ? '2026-12-24' : undefined
+    if (v === undefined) return `could not invent a ${type} for ${a?.name || `argument ${i + 1}`}`
+    args.push(v)
+  }
+  return args
+}
+
+/** Calls a function on the owner's data and counts what comes back plus what it changed. */
+async function probeCall(w: World, s: Prepared, f: Callable, person: Person): Promise<Grid[string] & { refused?: boolean }> {
+  const meta = (await w.db.query<{ oid: number; types: string[]; ndef: number; n: number }>(`select p.oid::int as oid, array(select format_type(t, null) from unnest(p.proargtypes) t) as types, p.pronargdefaults as ndef, count(*) over ()::int as n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname = ${lit(f.name)}`)).rows
+  if (meta.length !== 1) return { result: 'untested', detail: meta.length ? 'several functions share this name' : 'the function did not load' }
+  const { types, ndef } = meta[0]!, args = callArgs(s, w, f, types, ndef)
+  if (typeof args === 'string') return { result: 'untested', detail: args }
+  await w.db.exec('begin')
+  try {
+    const fingerprint = async () => Object.fromEntries(await Promise.all(s.plans.map(async (p) => [p.table, (await w.db.query<{ h: string }>(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as h from public.${q(p.table)} t`)).rows[0]!.h])))
+    const before = await fingerprint()
+    await become(w, person)
+    const rows = (await w.db.query<{ r: unknown }>(`select to_jsonb(r) as r from public.${q(f.name)}(${args.map((v, i) => `${lit(v)}::${types[i]}`).join(', ')}) as r`)).rows
+    await w.db.exec('reset role')
+    const after = await fingerprint(), changed = Object.keys(before).filter((t) => before[t] !== after[t])
+    const useful = rows.filter(({ r }) => r !== null && r !== false && r !== '' && r !== 0 && !(typeof r === 'object' && Object.values(r as object).every((x) => x === null))).length
+    const seen = useful + changed.length
+    return { result: seen ? 'allow' : 'deny', detail: [`returned ${useful} row${useful === 1 ? '' : 's'}`, ...(changed.length ? [`changed ${changed.join(', ')}`] : [])].join(', '), seen }
+  } catch (e) {
+    const { code, message } = e as { code?: string; message: string }
+    return code === '42501' ? { result: 'deny', detail: message } : code === 'P0001' ? { result: 'deny', detail: message, refused: true } : { result: 'untested', detail: message }
+  } finally { await w.db.exec('rollback') }
+}
+
+async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: Person): Promise<Grid[string]> {
   const keys = plan.pk.length ? plan.pk : plan.cols.filter((c) => s.userIds.has(`${plan.table}.${c.name}`)).map((c) => c.name)
   if (!keys.length) return { result: 'untested', detail: 'no key to find the row by' }
   const table = `public.${q(plan.table)}`
@@ -100,12 +171,11 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
   try {
     // One row per user? Clear it first, or the insert fails on the key and not on the rule.
     if (action === 'insert') { await w.db.exec(`set local session_replication_role = replica`); await w.db.exec(`delete from ${table} where ${where}`); await w.db.exec(`set local session_replication_role = origin`) }
-    const uid = person === 'stranger' ? '' : w.ids[person], role = person === 'stranger' ? 'anon' : 'authenticated'
-    await w.db.exec(`select set_config('request.uid', ${lit(uid)}, true), set_config('request.role', '${role}', true), set_config('request.email', ${lit(uid && `${person}@example.com`)}, true); set local role ${role}`)
+    await become(w, person)
     const sql = { select: `select 1 from ${table} where ${where}`, insert: fresh, update: `update ${table} set ${q(settable.name)} = ${q(settable.name)} where ${where}`, delete: `delete from ${table} where ${where}` }[action]
     const r = await w.db.query(sql)
     const count = action === 'select' ? r.rows.length : (r.affectedRows ?? 0)
-    return count > 0 ? { result: 'allow', detail: `${count} row` } : { result: 'deny', detail: 'no rows' }
+    return count > 0 ? { result: 'allow', detail: `${count} row${count > 1 ? 's' : ''}`, seen: count } : { result: 'deny', detail: 'no rows' }
   } catch (e) {
     const { code, message } = e as { code?: string; message: string }
     // Only a permission error is a refusal. Anything else means the probe itself failed.
@@ -113,18 +183,32 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
   } finally { await w.db.exec('rollback') }
 }
 
-export async function attack(w: World, userIds: Set<string>): Promise<Grid> {
+export async function attack(w: World, userIds: Set<string>, callables: Callable[] = [], onCell?: (key: string, cell: Grid[string]) => void): Promise<Grid> {
   const s = await seed(w, userIds), grid: Grid = {}
-  for (const plan of s.plans) for (const action of ACTIONS) for (const person of PEOPLE) {
+  const put = (key: string, cell: Grid[string]) => { grid[key] = cell; onCell?.(key, cell) }
+  const people = PEOPLE.filter((p) => p !== 'admin' || hasAdmin(s.plans, userIds))
+  for (const plan of s.plans) for (const action of ACTIONS) for (const person of people) {
     const why = s.unseeded.get(plan.table)
-    grid[cellKey(plan.table, action, person)] = why ? { result: 'untested', detail: why } : await probe(w, s, plan, action, person)
+    put(cellKey(plan.table, action, person), why ? { result: 'untested', detail: why } : await probe(w, s, plan, action, person))
+  }
+  const views = (await w.db.query<{ name: string }>(`select relname as name from pg_class where relnamespace = 'public'::regnamespace and relkind in ('v', 'm') order by 1`)).rows
+  for (const { name } of views) for (const person of people) put(cellKey(name, 'view', person), await probeView(w, name, person))
+  for (const f of callables) {
+    const results: Awaited<ReturnType<typeof probeCall>>[] = []
+    for (const person of people) results.push(await probeCall(w, s, f, person))
+    // A function that refuses everyone may be refusing our made-up arguments, which proves nothing.
+    const works = results.some((r) => r.result === 'allow')
+    people.forEach((person, i) => { const { refused, ...r } = results[i]!; put(cellKey(f.name, 'call', person), refused && !works ? { ...r, result: 'untested' } : r) })
   }
   return grid
 }
 
 export function compare(source: Grid, target: Grid): Record<string, Verdict> {
-  return Object.fromEntries([...new Set([...Object.keys(source), ...Object.keys(target)])].sort().map((k) => {
-    const a = source[k]?.result ?? 'untested', b = target[k]?.result ?? 'untested'
-    return [k, a === 'untested' || b === 'untested' ? 'untested' : a === b ? 'same' : b === 'allow' ? 'looser' : 'stricter']
+  return Object.fromEntries([...new Set([...Object.keys(source), ...Object.keys(target)])].sort().map((k): [string, Verdict] => {
+    const a = source[k], b = target[k]
+    if (!a || !b || a.result === 'untested' || b.result === 'untested') return [k, 'untested']
+    if (a.result !== b.result) return [k, b.result === 'allow' ? 'looser' : 'stricter']
+    const more = (b.seen ?? 0) - (a.seen ?? 0)
+    return [k, more > 0 ? 'looser' : more < 0 ? 'stricter' : 'same']
   }))
 }

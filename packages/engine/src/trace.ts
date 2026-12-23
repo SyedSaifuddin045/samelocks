@@ -34,6 +34,12 @@ export class Tracer {
   }
   private join(a?: string, b?: string) { if (a && b) this.parent.set(this.find(a), this.find(b)) }
   isUserId = (value: string) => this.find(value) === this.find(UID)
+  /** The table column an argument is compared with or stored in, when there is one. */
+  columnFor(arg: string): string | null {
+    const root = this.find(arg)
+    for (const t of this.cat.tables.values()) for (const c of t.columns.values()) if (this.find(`c:${t.name}.${c.name}`) === root) return `${t.name}.${c.name}`
+    return null
+  }
   isUserColumn = (table: string, column: string) => this.isUserId(`c:${table}.${column}`)
   markColumn(table: string, column: string) { this.join(`c:${table}.${column}`, UID) }
 

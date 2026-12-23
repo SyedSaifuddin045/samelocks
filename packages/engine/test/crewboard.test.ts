@@ -11,7 +11,7 @@ describe('Crewboard', () => {
   beforeAll(async () => { [locked, accepted] = await Promise.all([check(files), check(files, { acceptOwnerPolicies: ['invoices'] })]) }, 60_000)
 
   it('loads in both databases', () => { expect(locked.errors).toEqual({ source: [], target: [] }); expect(accepted.errors.target).toEqual([]) })
-  it('tests every permission: 5 tables x 4 actions x 3 people', () => { expect(Object.keys(locked.verdicts)).toHaveLength(60); expect(of(locked, 'untested')).toEqual([]) })
+  it('tests every permission: 5 tables x 4 actions x 3 people, plus 1 function x 3', () => { expect(Object.keys(locked.verdicts)).toHaveLength(63); expect(of(locked, 'untested')).toEqual([]) })
   it('never makes access looser', () => { expect(of(locked, 'looser')).toEqual([]); expect(of(accepted, 'looser')).toEqual([]) })
   it('traces user IDs through foreign keys, and keeps other IDs', () => {
     expect(locked.translation.userIds).toEqual({ 'profiles.id': 'traced', 'clients.user_id': 'traced', 'jobs.user_id': 'traced', 'invoices.user_id': 'by name' })

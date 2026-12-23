@@ -179,6 +179,13 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     const sig = f.args.map((a, i) => (a.type === 'uuid' && tracer.isUserId(`a:${f.name}.${i}`) ? 'text' : a.type)).join(', ')
     appendix.push(`grant execute on function ${qualified(f.name)}(${sig}) to anon, authenticated;`)
   }
+  for (const v of cat.views) {
+    const name = relName(v.node.view)
+    if (name.includes('.')) continue
+    appendix.push(`grant select on ${qualified(name)} to anon, authenticated;`)
+    const invoker = v.node.options?.some((o: Node) => o.DefElem.defname === 'security_invoker' && /^(true|on|1)$/i.test(o.DefElem.arg?.String?.sval ?? 'true'))
+    if (!invoker) note(v, 'needs-you', `access through view ${name}`, 'On Supabase this view ignored row rules and showed every row. On Amplify it follows the rules of whoever is looking, so people may see fewer rows. If it was meant to be public, add a select policy to its table.')
+  }
   // Repeat the author's own revokes last, so the grants above never undo them.
   for (const s of kept) if (s.kind === 'GrantStmt' && !s.node.is_grant) appendix.push(`${s.text};`)
 
@@ -196,7 +203,10 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     return { path: `migrations/${stamp}_${(m?.[2] ?? base.replace(/\.sql$/, '')).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'migration'}.sql`, sql }
   })
   out.push({ path: `migrations/${BigInt(last) + 1n}_samelocks_access.sql`, sql: `-- Access that Supabase grants by default and Amplify requires in writing.\n\n${appendix.join('\n\n')}\n` })
-  return { files: out, findings, userIds, openTables, proposals }
+  const callables = [...cat.functions.values()].filter((f) => f.returns !== 'trigger' && !f.name.includes('.')).map((f) => ({
+    name: f.name, args: f.args.map((a, i) => ({ name: a.name, column: tracer.columnFor(`a:${f.name}.${i}`), userId: tracer.isUserId(`a:${f.name}.${i}`) })),
+  }))
+  return { files: out, findings, userIds, openTables, proposals, callables, signup: signupDone ? 'complete_signup' : null }
 }
 
 function describe(s: Statement): string {

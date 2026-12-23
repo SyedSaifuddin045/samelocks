@@ -3,6 +3,8 @@ export type Status = 'carried' | 'changed' | 'needs-you' | 'could-not-read'
 /** One thing found in the source. Everything found gets exactly one status. */
 export interface Finding { status: Status; what: string; why: string; file: string; line: number }
 export interface OwnerPolicyProposal { table: string; column: string; sql: string; why: string }
+/** What the attack needs to know about a function: which column each argument stands for. */
+export interface Callable { name: string; args: { name: string; column: string | null; userId: boolean }[] }
 export interface Translation {
   files: SqlFile[]
   findings: Finding[]
@@ -11,12 +13,17 @@ export interface Translation {
   /** Tables the source left open (row-level security never turned on). */
   openTables: string[]
   proposals: OwnerPolicyProposal[]
+  callables: Callable[]
+  /** Function that replaces the signup trigger, when there was one. */
+  signup: 'complete_signup' | null
 }
 export const ACTIONS = ['select', 'insert', 'update', 'delete'] as const
-export const PEOPLE = ['stranger', 'owner', 'other'] as const
+/** `admin` is played only when the app has a way to mark one: a role table, a role column or an is_admin flag. */
+export const PEOPLE = ['stranger', 'owner', 'other', 'admin'] as const
 export type Action = (typeof ACTIONS)[number]
 export type Person = (typeof PEOPLE)[number]
 export type Cell = 'allow' | 'deny' | 'untested'
-export type Grid = Record<string, { result: Cell; detail: string }>
+/** `seen` counts rows returned or changed, so one more row leaking counts as looser even when both sides allow. */
+export type Grid = Record<string, { result: Cell; detail: string; seen?: number }>
 export type Verdict = 'same' | 'stricter' | 'looser' | 'untested'
-export const cellKey = (table: string, action: Action, person: Person) => `${table}.${action}.${person}`
+export const cellKey = (thing: string, action: Action | 'view' | 'call', person: Person) => `${thing}.${action}.${person}`

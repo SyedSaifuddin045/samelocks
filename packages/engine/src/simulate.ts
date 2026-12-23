@@ -7,7 +7,7 @@ import { unsupported } from './translate.ts'
 import type { SqlFile } from './types.ts'
 
 export interface LoadError { file: string; line: number; statement: string; message: string }
-export interface World { db: PGlite; kind: 'supabase' | 'amplify'; ids: { owner: string; other: string }; errors: LoadError[] }
+export interface World { db: PGlite; kind: 'supabase' | 'amplify'; ids: { owner: string; other: string; admin: string }; errors: LoadError[] }
 
 const COMMON = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role app_admin nologin;
@@ -25,7 +25,8 @@ const SUPABASE = `${COMMON}
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', created_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;`
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`
 
 /** Amplify's documented rules, checked against its own local backend. See docs/evidence/03. */
 const AMPLIFY = `${COMMON}
@@ -52,8 +53,8 @@ export async function loadSource(files: SqlFile[]): Promise<World> {
     if (unsupported(s)) continue
     try { await db.exec(s.text) } catch (e) { errors.push({ file: s.file, line: s.line, statement: s.text.slice(0, 120), message: (e as Error).message }) }
   }
-  const ids = { owner: '00000000-0000-4000-8000-00000000000a', other: '00000000-0000-4000-8000-00000000000b' }
-  await db.exec(`set session_replication_role = replica; insert into auth.users (id, email) values ('${ids.owner}', 'owner@example.com'), ('${ids.other}', 'other@example.com'); set session_replication_role = origin;`)
+  const ids = { owner: '00000000-0000-4000-8000-00000000000a', other: '00000000-0000-4000-8000-00000000000b', admin: '00000000-0000-4000-8000-00000000000c' }
+  await db.exec(`set session_replication_role = replica; insert into auth.users (id, email) values ('${ids.owner}', 'owner@example.com'), ('${ids.other}', 'other@example.com'), ('${ids.admin}', 'admin@example.com'); set session_replication_role = origin;`)
   return { db, kind: 'supabase', ids, errors }
 }
 
@@ -75,7 +76,7 @@ export async function loadTarget(files: SqlFile[]): Promise<World> {
       errors.push({ file: f.path, line: current?.line ?? 0, statement: current?.text.slice(0, 120) ?? '', message: (e as Error).message })
     }
   }
-  const ids = { owner: 'yVuc9fMRvPf0aeLvZgLvFpsC4jPERjTa', other: 'yVuc9fMRvPf0aeLvZgLvFpsC4jPERjTb' }
-  await db.exec(`insert into auth."user" (id, email) values ('${ids.owner}', 'owner@example.com'), ('${ids.other}', 'other@example.com')`)
+  const ids = { owner: 'yVuc9fMRvPf0aeLvZgLvFpsC4jPERjTa', other: 'yVuc9fMRvPf0aeLvZgLvFpsC4jPERjTb', admin: 'yVuc9fMRvPf0aeLvZgLvFpsC4jPERjTc' }
+  await db.exec(`insert into auth."user" (id, email) values ('${ids.owner}', 'owner@example.com'), ('${ids.other}', 'other@example.com'), ('${ids.admin}', 'admin@example.com')`)
   return { db, kind: 'amplify', ids, errors }
 }
