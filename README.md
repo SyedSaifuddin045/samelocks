@@ -1,49 +1,103 @@
-# Vibe-to-Amplify Translator
+# SameLocks
 
-**One line:** Take a vibe-coded app (Lovable, Bolt, Replit, v0, Cursor) and make it run properly on the new AWS Amplify — automatically, with proof it still works.
+**You moved your app to AWS. Do the locks still work?**
 
-## What it does
+AI app builders such as Lovable and Bolt often produce React apps with a Supabase backend. Moving one to AWS Amplify means rewriting its database, access rules and login code. One mistake, and customers can read each other's data.
 
-A source-agnostic translator for vibe-coded apps. Input: any repository with a recognizable frontend, database, auth, storage and backend behavior. Output: an Amplify Gen 3 ready project — hosting config, Postgres 17 migrations, RLS policies, managed auth mapping, Data API usage, S3 storage mapping and a pull request.
+SameLocks translates that backend for Amplify. Then it attacks the original and the translated databases side by side, as different people, and compares every result.
 
-The product is not limited to React or Supabase. Unsupported means no full automatic adapter yet, not rejected. Every repository gets an analysis and a translation plan; deterministic parts are automated, the rest is reported with a manual path.
+> **One rule blocks the result: nobody may gain access they did not have before.**
 
-## Architecture
+## Status
 
-Full architecture walkthrough (Eraser doc):
+The engine and server code work, and the Crewboard sample runs on real AWS as a preview. The website is not built yet.
 
-https://app.eraser.io/workspace/y5J7VXb7dBV3we18o4vz
+## How it works
 
-Authoritative plan (scope, architecture, gates, demo):
+1. **Read.** Find the tables, access rules, logins and other backend features in the app's code.
+2. **Translate.** Rewrite the SQL for Amplify, with a reason for each change. No AI is involved, so the same input gives the same output.
+3. **Attack.** Load both versions into in-memory Postgres databases. Try to read, add, change and delete rows as a stranger, the owner, another user and an admin.
+4. **Compare.** Give every permission a verdict.
+5. **Take it.** Build a zip with the migrations, Amplify settings, patched app files and a step-by-step guide.
 
-- `docs/superpowers/plans/2026-12-21-final-hackathon-plan.md` — one golden path, verified migration, locked backend decisions, definition of done
+| Verdict | Meaning |
+|---|---|
+| Same | The result matches the original |
+| Stricter | Someone lost access; reported so you can decide |
+| **Looser** | Someone gained access; the download is refused |
+| Not tested | We could not test it, so it never counts as a pass |
 
-Supporting implementation plans (detail only; the final plan wins on conflict):
+A second report, **Nothing lost**, lists every backend feature found, such as file storage, live updates and scheduled jobs. Each one is marked *Carried over*, *Changed*, *Needs you* or *Could not read*.
 
-- `docs/superpowers/plans/2026-12-20-plan-1-repo-analysis.md` — repo bootstrap, shared types, IR schema/validator, manifest-first fail-fast analyzer
-- `docs/superpowers/plans/2026-12-20-plan-2-translation-emitters.md` — translator rule engine, LLM fallback, emitters (config, migrations, RLS, codemods, infra, PR)
-- `docs/superpowers/plans/2026-12-20-plan-3-verifier-cli.md` — gates G0–G11, Runner CLI (`npx vibe2amplify apply`), uploads
-- `docs/superpowers/plans/2026-12-20-plan-4-control-plane-samples.md` — Amplify-hosted control plane, sample apps, runbook
-- `docs/superpowers/plans/2026-12-20-plan-5-hackathon-deliverables.md` — hackathon deliverables and final verification
+The engine can also report who can get in today, and test whether a new migration lets anyone new in. See [access checks](docs/access-checks.md).
 
-## Hackathon
+The engine is designed to run in the visitor's browser, so checking an app needs no AWS account.
 
-This project targets the AWS "Amplify Your Ideas" hackathon:
+## What we have tested
 
-https://builder.aws.com/build/hackathons/f6996585-e410-3e91-911c-cffaf779e7ae/amplify-your-ideas
+| Check | Result |
+|---|---|
+| Three translated samples against Amplify's local backend | 182 of 182 permissions match, none looser |
+| Crewboard deployed on real AWS | 63 of 63 permissions match, none looser |
+| Full check in a Chromium browser | Under 1 second per sample |
+| The moved Crewboard sample, used in a browser | Sign up, save data, sign out and sign in work |
+| 41 public repos | 32 could be checked; 12 passed in full |
 
-## Tooling
+Most of the other public repos were blocked because their own SQL does not load from scratch, or because some permissions could not be tested. We saw no false pass, but we have no answer key to prove there are none.
 
-Node.js 24, pnpm workspaces, TypeScript (strict), vitest, ESLint, Next.js (App Router) for the control plane, AWS CLI v2 with the `aws amplifygen3` plugin, Zod for IR schema validation.
+Full results: [backend checks](docs/evidence/05-backend-complete.md), [real AWS](docs/evidence/06-real-aws.md) and [access checks](docs/evidence/07-access-checks.md).
 
-## Hard constraints (summary)
+## Try it
 
-- Amplify backend: Postgres 17, managed Better Auth and Data API only. No arbitrary backend runtime, no realtime, no GraphQL, no workers, queues or cron.
-- Hosting compute limits: 60s max per invocation, 10s middleware, 2 GB memory, 512 MB package, 6 MB request body.
-- Basic plan (free tier): 2 backends per account; plan one platform backend plus at most one live demo target backend.
-- Data API bodies max 1 MiB signed / 10 MiB unsigned; max response wait 60s.
-- Credentials: the runner holds a scoped IAM role; the web app never holds AWS keys; jobs use one-time tokens; never use `service_role` from the CLI.
-- Fail-fast rule: no clone/install/AST/LLM/translation/deploy for a deterministic hard blocker; emit reason codes + evidence + manual path.
-- Determinism: frozen clock, seeded data, mocked externals, isolated env, pinned versions, temp-0 LLM, run-twice diff.
+You need Node.js 24 or later. No AWS account is needed, and it costs nothing.
 
-Full spec: `docs/spec.md`
+```bash
+git clone https://github.com/SyedSaifuddin045/samelocks.git
+cd samelocks
+npm install
+npm test
+```
+
+Check a sample from the command line:
+
+```bash
+node samples/check.mts crewboard
+```
+
+You can also use `team-roles` or `chat`. Crewboard reports 12 stricter permissions because its `invoices` table was left open on purpose. SameLocks locks it for everyone, then suggests a rule that lets owners back in.
+
+## What it does not do
+
+- Move existing data or user accounts.
+- Convert file storage, live updates, scheduled jobs or Edge Functions. It lists them, with a next step for each.
+- Read apps that are not React with Supabase migrations, or private repos.
+- Click through your pages. It checks access rules and accounts for features by reading code.
+
+The browser databases are a simulation of Supabase and Amplify. They matched Amplify's local backend on all three samples, and a deployed one on Crewboard. Safari and phones are also untested.
+
+## What is in this repo
+
+| Folder | Contents |
+|---|---|
+| [`packages/engine`](packages/engine) | Translation, attack, comparison, code patch and download |
+| [`packages/server`](packages/server) | Reads public repos, saves results and runs the live check |
+| [`samples`](samples) | Three sample apps, written by hand for this project |
+| [`site`](site) | The website's database; its pages are still to come |
+| [`docs`](docs) | [Project brief](docs/BRIEF.md), [plan](docs/MASTER-PLAN.md) and [test evidence](docs/evidence) |
+
+`docs/spec.md` and `docs/superpowers` describe an earlier version of the idea, kept as history.
+
+## Built with the Amplify skill
+
+We build with the `aws-amplify` skill from the AWS Agent Toolkit. The evidence folder has the [installation](docs/evidence/01-install.md), [first deployment](docs/evidence/02-first-deploy.md) and [local backend test](docs/evidence/03-local-backend-test.md).
+
+## Related work
+
+- AWS's `launch-with-aws` skill moves Lovable, Bolt and Replit apps to AWS. For Supabase apps, its documentation says the database, logins, storage and live updates stay where they are. SameLocks covers the database and login part.
+- Dati Labs [tested this kind of move by hand](https://dev.to/dati-labs/reinvent-2026-um-app-feito-com-supabase-consegue-ir-para-o-novo-amplify-3p69) (in Portuguese). SameLocks automates that kind of check.
+
+Made for the AWS [Amplify Your Ideas](https://builder.aws.com/build/hackathons/f6996585-e410-3e91-911c-cffaf779e7ae/amplify-your-ideas) hackathon. SameLocks is not affiliated with AWS, Supabase, Lovable, Bolt or Replit.
+
+## Licence
+
+[Apache-2.0](LICENSE)

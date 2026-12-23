@@ -1,7 +1,8 @@
 /**
- * Compares the simulation with a real Amplify backend running locally.
+ * Compares the simulation with a real Amplify backend.
  * Run from a folder holding amplify.jsonc, after `aws amplifygen3 local run`:
  *   node <repo>/packages/engine/test/live.mts <sample migrations folder> [--accepted]
+ * With --preview, tests the app's deployed preview instead. It replaces every row, so it only accepts an empty database.
  * With --write, puts the generated migrations in ./migrations and stops, ready for `local run`.
  */
 import { execFileSync } from 'node:child_process'
@@ -19,10 +20,18 @@ const report = process.argv.includes('--accepted') ? await check(files, { accept
 if (process.argv.includes('--write')) { mkdirSync('migrations', { recursive: true }); for (const f of report.translation.files) writeFileSync(f.path, f.sql); process.exit(0) }
 const userIds = new Set(Object.keys(report.translation.userIds))
 
-const api: string = JSON.parse(readFileSync('amplify.local.json', 'utf8')).local.endpoint.replace(/\/$/, '')
-const sql = (q: string) => execFileSync('aws', ['amplifygen3', 'local', 'db', 'query', q, '--output', 'json'], { encoding: 'utf8' })
+const preview = process.argv.includes('--preview')
+const aws = (...args: string[]) => execFileSync('aws', ['amplifygen3', ...args, '--output', 'json'], { encoding: 'utf8' })
+const info = preview ? JSON.parse(aws('backend', 'info', '-e', 'preview')) : null
+const api: string = (info ? info.BackendUrl : JSON.parse(readFileSync('amplify.local.json', 'utf8')).local.endpoint).replace(/\/$/, '')
+const key: string = info?.PublishableKey ?? 'hpk_v1.local'
+const sql = (q: string): string => {
+  if (!preview) return aws('local', 'db', 'query', q)
+  // Each cloud query first checks its client against a registry, which can time out before any SQL runs.
+  for (let left = 4; ; left--) try { return aws('db', 'query', q, '--env', 'preview') } catch (e) { if (!left || !/signatures could not be read|Pulling|registry/.test(String((e as { stderr?: string }).stderr))) throw e }
+}
 async function call(method: string, path: string, o: { body?: unknown; jwt?: string; cookie?: string; prefer?: string } = {}) {
-  const r = await fetch(api + path, { method, headers: { apikey: 'hpk_v1.local', 'content-type': 'application/json', Origin: api, Prefer: o.prefer ?? 'return=representation', ...(o.jwt && { Authorization: `Bearer ${o.jwt}` }), ...(o.cookie && { cookie: o.cookie }) }, ...(o.body !== undefined && { body: JSON.stringify(o.body) }) })
+  const r = await fetch(api + path, { method, headers: { apikey: key, 'content-type': 'application/json', Origin: api, Prefer: o.prefer ?? 'return=representation', ...(o.jwt && { Authorization: `Bearer ${o.jwt}` }), ...(o.cookie && { cookie: o.cookie }) }, ...(o.body !== undefined && { body: JSON.stringify(o.body) }) })
   const text = await r.text()
   let json: any = text; try { json = JSON.parse(text) } catch { /* not JSON */ }
   return { status: r.status, json, cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }
@@ -37,8 +46,6 @@ async function signUp(name: string) {
 }
 
 const [owner, other, admin] = [await signUp('owner'), await signUp('other'), await signUp('admin')]
-// They signed up long ago, so the signup step is behind them.
-if (report.translation.signup) for (const p of [owner, other, admin]) await call('POST', '/rest/rpc/complete_signup', { jwt: p.jwt, body: { _meta: DETAILS } })
 const w = { ids: { owner: owner.id, other: other.id, admin: admin.id } }
 const tokens: Record<Person, string | undefined> = { stranger: undefined, owner: owner.jwt, other: other.jwt, admin: admin.jwt }
 const model = await loadTarget(report.translation.files)
@@ -56,7 +63,12 @@ const place = (p: (typeof plans)[number]) => { if (ordered.includes(p)) return; 
 plans.forEach(place)
 const wipe = [...ordered].reverse().map((p) => `delete from public."${p.table}";`).join(' ')
 const fill = ordered.flatMap((p) => (people.filter((p) => p !== 'stranger') as ('owner' | 'other' | 'admin')[]).map((who) => `${insertSql(plans, userIds, w, p, who)};`)).join(' ')
-const reset = () => sql(`do $seed$ begin ${wipe} ${fill} end $seed$`)
+if (preview) for (const p of plans) if (Number(/"n":\s*"?(\d+)/.exec(sql(`select count(*) as n from public."${p.table}"`))?.[1] ?? NaN) !== 0) throw new Error(`${p.table} is not empty. This test replaces every row, so it stopped.`)
+// They signed up long ago, so the signup step is behind them.
+if (report.translation.signup) for (const p of [owner, other, admin]) await call('POST', '/rest/rpc/complete_signup', { jwt: p.jwt, body: { _meta: DETAILS } })
+// What the tables hold now: every seeded row, a gap made for one table's insert, or something a test changed.
+let state = ''
+const reset = () => { if (state !== 'full') sql(`do $seed$ begin ${wipe} ${fill} end $seed$`); state = 'full' }
 
 const result: Record<string, { live: Cell; status: string; seen?: number }> = {}
 reset()
@@ -69,7 +81,8 @@ for (const p of ordered) {
     const oneEach = keys.every((k) => userIds.has(`${p.table}.${k}`))
     // Clear the owner's row first: Amplify answers 409 both for a duplicate and for a refusal.
     const referenced = plans.some((x) => Object.values(x.fks).some((f) => f.table === p.table)), clear = action === 'insert' && (oneEach || !referenced)
-    if (clear) sql(oneEach ? `do $wipe$ begin ${wipe} end $wipe$` : `delete from public."${p.table}" where ${keys.map((k) => `"${k}" = '${value(plans, userIds, w, p.table, k, 'owner')}'`).join(' and ')}`)
+    if (!clear) reset()
+    else if (state !== `gap:${p.table}`) { reset(); state = `gap:${p.table}`; sql(oneEach ? `do $wipe$ begin ${wipe} end $wipe$` : `delete from public."${p.table}" where ${keys.map((k) => `"${k}" = '${value(plans, userIds, w, p.table, k, 'owner')}'`).join(' and ')}`) }
     const r = await ({
       select: () => call('GET', `/rest/${p.table}?${query}`, { jwt }),
       insert: () => call('POST', `/rest/${p.table}`, { jwt, prefer: 'return=minimal', body: rowFor(plans, userIds, w, p, 'fresh') }),
@@ -80,10 +93,11 @@ for (const p of ordered) {
     const ok = r.status < 300 && (action === 'insert' || (Array.isArray(r.json) && r.json.length > 0))
     const refused = r.status === 401 || r.status === 403 || (r.status < 300 && !ok) || (r.status === 409 && code === 'WRITE_CONFLICT') || code === '42501'
     result[cellKey(p.table, action, person)] = { live: ok ? 'allow' : refused ? 'deny' : 'untested', status: `${r.status} ${code || (Array.isArray(r.json) ? `${r.json.length} rows` : '')}`.trim() }
-    if ((ok && (action === 'delete' || action === 'insert')) || clear) reset()
+    if (ok && (action === 'delete' || action === 'insert')) state = 'changed'
   }
 }
 
+reset()
 for (const view of [...new Set(Object.keys(report.target).filter((k) => k.includes('.view.')).map((k) => k.split('.view.')[0]!))]) for (const person of people) {
   const r = await call('GET', `/rest/${view}`, { jwt: tokens[person] }), n = Array.isArray(r.json) ? r.json.length : 0
   result[cellKey(view, 'view', person)] = { live: r.status < 300 ? (n ? 'allow' : 'deny') : [401, 403].includes(r.status) ? 'deny' : 'untested', status: `${r.status} ${n} rows`, seen: n }
@@ -94,12 +108,14 @@ for (const f of calls) for (const person of people) {
   result[cellKey(f.name, 'call', person)] = { live: r.status < 300 ? (list.length ? 'allow' : 'deny') : [401, 403].includes(r.status) ? 'deny' : 'untested', status: `${r.status} ${JSON.stringify(r.json).slice(0, 40)}` }
 }
 
+state = 'changed' // The functions above may have written rows.
 // An ordinary user tries to make themselves an admin. We read the stored value afterwards, as the simulation does.
 for (const p of ordered) for (const route of powerColumns(p, userIds).length ? PROMOTIONS : []) {
   const mine = p.cols.filter((c) => userIds.has(`${p.table}.${c.name}`)).map((c) => c.name), seen: string[] = []
   let won = 0
   for (const { column, values } of powerColumns(p, userIds)) for (const power of values) {
     reset()
+    state = 'changed'
     const me = route === 'self-update' ? other : await signUp('sam')
     const r = route === 'self-update' ? await call('PATCH', `/rest/${p.table}?${(p.pk.length ? p.pk : mine).map((k) => `${k}=eq.${value(plans, userIds, w, p.table, k, 'other')}`).join('&')}`, { jwt: me.jwt, body: { [column]: power } })
       : route === 'self-insert' ? await (async () => {

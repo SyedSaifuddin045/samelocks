@@ -44,6 +44,19 @@ For this run, a scratch copy of `live.mts` set up rows with `psql` instead of th
 
 An honest app still works. In a real browser, the replacement client signed up, found its profile, saved a change to it with `upsert`, signed out and signed in again. Adding a second row as admin was refused. The three samples do not need the new rule, so their migrations are unchanged.
 
+## All samples, with the final code
+
+These checks and the AWS work changed the same test script. After combining them, all three samples were moved to new local backends and attacked again.
+
+| Sample | Permissions matching | Looser than the original |
+|---|---|---|
+| Crewboard, with the suggested invoice rule accepted | 63 of 63 | 0 |
+| Team roles | 83 of 83 | 0 |
+| Chat | 36 of 36 | 0 |
+| **Total** | **182 of 182** | **0** |
+
+Team roles has three more permissions than in [the earlier run](05-backend-complete.md): the three attempts to become an admin. Crewboard's migrations are identical to the ones [tested on AWS](06-real-aws.md).
+
 ## In a browser
 
 A Vite build in the Chromium browser inside the Claude desktop app. The first check took 0.7 to 0.9 seconds per sample, and testing a change took 0.7 seconds. A change containing an endless loop was stopped at its time limit.
