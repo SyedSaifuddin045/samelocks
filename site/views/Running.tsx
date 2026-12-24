@@ -40,6 +40,6 @@ export function Running({ run, onResult }: { run: Run; onResult: () => void }) {
       <div className="band-foot">{run.auto ? <Countdown auto={run.auto} /> : <p>{done ? explain(shown.model, 'stranger') : 'Both keys belong to the stranger. Each cut that appears opens a lock.'}</p>}
         <Actions>{done ? <Button onClick={onResult}>See every detail</Button> : <><Button line onClick={() => stop(run.key)}>Stop</Button><Button onClick={onResult}>Skip to the result</Button></>}</Actions></div>
     </Band>
-    <section className="wrap sec near"><PermissionChart model={shown.model} person={person} onPerson={setPerson} live /></section>
+    <section className="wrap sec near run-chart">{shown.model.all.length > 0 && <PermissionChart model={shown.model} person={person} onPerson={setPerson} live />}</section>
   </>
 }

@@ -153,3 +153,4 @@ span.cell { cursor: default; }
 .i-line { fill: none; stroke: currentColor; stroke-width: 2; }
 .i-line.dashed { stroke-dasharray: 3 2.5; }
 .i-cut { stroke: var(--sheet); stroke-width: 2.4; }
+.run-chart { min-height: 100vh; }

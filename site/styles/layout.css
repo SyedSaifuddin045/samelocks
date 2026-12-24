@@ -18,7 +18,10 @@
 .band-head p { font-size: var(--size-18); }
 .band-head.wide { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
 .band-head.top-line { align-items: start; }
+/* While a check runs, the longest headline and sentence already have their place, so nothing below moves. */
+.band-head.top-line { min-height: calc(var(--size-statement) * 3.06); }
 .band-head.top-line h1 { min-height: 2.04em; }
+main:has(.blank, .blank-page, .run-chart) { min-height: 100vh; }
 .band-body { margin-top: 36px; }
 .band-foot { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 56px; margin-top: 28px; align-items: center; min-height: 50px; }
 .band-foot .acts { justify-content: flex-end; }
@@ -140,3 +143,11 @@
 .blank { background: var(--enamel); min-height: 560px; }
 .blank-page { min-height: 560px; }
 .blank noscript { color: var(--sheet); }
+@media (max-width: 1000px) {
+  .band-head.top-line { min-height: 176px; align-content: start; }
+  .band-head.top-line ~ .band-foot { min-height: 118px; align-content: start; }
+}
+@media (max-width: 760px) {
+  .band-head.top-line { min-height: 192px; }
+  .band-head.top-line ~ .band-foot { min-height: 176px; }
+}
