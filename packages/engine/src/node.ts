@@ -8,8 +8,9 @@ export interface Limits { timeoutMs: number
 export class TookTooLong extends Error { constructor() { super('This took too long, so it was stopped. Nothing was proved either way.') } }
 /** The check stopped by itself, for example when it ran out of memory. Not a mistake in how it was called. */
 export class CheckStopped extends Error {}
-/** How much one check may add to this process. The simulated disk is in memory too, so SQL that fills a table counts. */
-const MEMORY = 1000e6
+/** How much one check may add to this process. The simulated disk is in memory too, so SQL that fills a table counts.
+ * On Amplify's servers, which have 2.5 GB, an ordinary check adds up to 1.3 GB and the site itself takes 0.4 GB. On a Mac the same check adds 0.5 GB. */
+const MEMORY = 1600e6
 
 /**
  * SQL can loop forever or ask for endless memory, so the thread is stopped from

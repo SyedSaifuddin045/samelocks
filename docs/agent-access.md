@@ -22,7 +22,7 @@ Our server runs strangers' SQL, and the free plan includes 5 hours of processor 
 |---|---|
 | Many requests, from one place or thousands | A budget for the whole site: 150 seconds of processor time a day for checks, 50 for reading repos. The most a check may use is taken out before it starts, so many at once cannot pass it. |
 | SQL that never ends | Stopped from outside after 15 seconds. After two of those, that visitor waits an hour. |
-| SQL that fills the memory | Each simulated database may use 512 MB, and a check is stopped when it adds 1 GB. |
+| SQL that fills the memory | Each simulated database may use 512 MB, and a check is stopped when it adds 1.6 GB. An ordinary one adds up to 1.3 GB on Amplify's servers, which have 2.5 GB. |
 | SQL that looks for our keys or files | It runs in a thread with no environment, on a simulated disk, with the code that could start a program removed. |
 | The same repo again and again | One version of a repo is checked once, then answered from the saved result for 7 days. |
 | Filling our database | 500 saved results a day, with a size limit on each. |
