@@ -7,7 +7,7 @@ export interface Picked { root: string; sql: SqlFile[]; code: TextFile[]; skippe
   moved: TextFile[] | null
   /** The `migrations/*.sql` of an Amplify Gen 3 project, for `checkProject()`. Null when it is not one. */
   amplify: SqlFile[] | null
-  /** The SQL of any other Postgres app with row rules, for `checkPostgres()`. Only looked for when the repo is none of the above. */
+  /** The SQL of any other Postgres app with access rules, for `checkPostgres()`. Only looked for when the repo is none of the above. */
   postgres: SqlFile[] | null }
 
 /** Why a project cannot be checked, in words for the person who asked. */
@@ -80,8 +80,8 @@ export function picker() {
         if (left.some((p) => SQL.test(p) && p.startsWith(at) && !NOT_SCHEMA.test(p))) throw tooLarge()
         return { root: at, sql: [], code: files, skipped, moved: null, amplify: null, postgres: mine.map((f) => ({ path: f.path.slice(at.length), sql: f.text })) }
       }
-      if (at === null && /\bauto_increment\b|\bengine\s*=\s*\w+/i.test(text)) throw new Refused('not_postgres', 'This app uses a database such as MySQL, which has no row rules. Its own code decides who gets in, and we cannot check that.')
-      if (at === null && /\bcreate\s+table\b/i.test(text)) throw new Refused('no_rules', "This database has no row rules, so the app's own code decides who gets in. We test rules inside the database and cannot check that code.")
+      if (at === null && /\bauto_increment\b|\bengine\s*=\s*\w+/i.test(text)) throw new Refused('not_postgres', 'This app uses a database such as MySQL, which has no access rules. Its own code decides who gets in, and we cannot check that.')
+      if (at === null && /\bcreate\s+table\b/i.test(text)) throw new Refused('no_rules', "This database has no access rules, so the app's own code decides who gets in. We test rules inside the database and cannot check that code.")
     }
     if (!roots.length && !homes.length && !projects.length) throw new Refused('no_migrations', 'This app\'s database rules are not in the repo. Run "supabase db pull" in the project, commit the supabase/migrations folder, and try again.')
     // In a repo with several apps, take the one with the most migrations.

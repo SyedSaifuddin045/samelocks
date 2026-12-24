@@ -62,7 +62,7 @@ create function auth.on_create() returns event_trigger language plpgsql as $$
 declare o record; begin
   for o in select * from pg_event_trigger_ddl_commands() where schema_name = 'public' loop
     if o.object_type = 'table' then execute format('alter table %s enable row level security', o.object_identity); end if;
-    -- Only when the migration did not choose. A view that says false still ignores row rules.
+    -- Only when the migration did not choose. A view that says false still ignores access rules.
     if o.object_type = 'view' and not exists (select 1 from pg_class where oid = o.objid and reloptions::text like '%security_invoker=%') then execute format('alter view %s set (security_invoker = true)', o.object_identity); end if;
   end loop;
 end $$;

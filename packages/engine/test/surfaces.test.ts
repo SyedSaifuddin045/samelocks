@@ -22,7 +22,7 @@ describe.concurrent('views, functions and admins', () => {
     const is = (g: 'source' | 'target', k: string) => r[g][k]!.result
     expect(['stranger', 'owner', 'other', 'admin'].map((p) => is('target', `orders.select.${p}`))).toEqual(['deny', 'allow', 'deny', 'allow'])
     expect(['stranger', 'owner', 'other', 'admin'].map((p) => is('target', `orders_of.call.${p}`))).toEqual(['deny', 'allow', 'deny', 'deny'])
-    // On Supabase a plain view ignores row rules: a hole Amplify closes.
+    // On Supabase a plain view ignores access rules: a hole Amplify closes.
     expect(is('source', 'order_totals.view.stranger')).toBe('allow'); expect(r.verdicts['order_totals.view.stranger']).toBe('stricter')
     expect(r.verdicts['order_totals.view.admin']).toBe('same'); expect(r.verdicts['my_orders.view.owner']).toBe('same')
     expect(Object.values(r.verdicts)).not.toContain('looser')

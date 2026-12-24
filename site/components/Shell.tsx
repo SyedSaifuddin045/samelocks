@@ -21,7 +21,7 @@ export function Shell({ here, nav, children, home = false }: { here?: string; na
     </header>
     <main id="main" tabIndex={-1}>{children}</main>
     <footer className="foot"><div className="wrap">
-      <p>Tested on simulated copies, never on your real database. <Link href="/how-we-know">How we know</Link></p>
+      <p>We test private copies, and never change your real database. <Link href="/how-we-know">How we know</Link></p>
       <p><Link href="/agents">For AI agents</Link></p>
       {FEEDBACK && <p><OutLink href={FEEDBACK}>Report a problem</OutLink></p>}
       <p>{REPO_PUBLIC ? <><OutLink href={REPO_URL}>Source code</OutLink>, Apache-2.0.</> : 'Licence: Apache-2.0.'} Not affiliated with AWS, Supabase, Lovable, Bolt or Replit.</p>

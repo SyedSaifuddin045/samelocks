@@ -1,6 +1,7 @@
 import type { FullReport, PostgresReport, ProjectReport, Today } from '@samelocks/engine'
 import type { Grid, OwnerPolicyProposal, Translation } from '@samelocks/engine/types'
 import type { RepoFiles } from '@samelocks/server'
+import type { LiveDatabase } from '@samelocks/engine/live'
 import { useEffect, useSyncExternalStore } from 'react'
 import { runCheck, runPostgres, runProject, type Watch } from './engine.ts'
 import { choose, readRepo, type Auto, type Route, type Tools } from './repo.ts'
@@ -73,7 +74,16 @@ export async function repoFor(address: string, tools: Tools = {}, by?: string): 
   replace(address, repo, by)
   return repo
 }
+const databases = new Map<string, LiveDatabase>()
+/** Keeps what a database looks like in this tab's memory, and nowhere else. A refresh forgets it. */
+export function keepDatabase(live: LiveDatabase): Source {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => (n % 36).toString(36)).join('')
+  databases.set(id, live)
+  return { kind: 'database', id }
+}
 export const getRun = (key: string) => runs.get(key) ?? null
+/** Plays the check again from the start. */
+export const unplay = (key: string) => { if (runs.get(key)?.played) set(key, { played: false }) }
 export const markPlayed = (key: string) => { if (!runs.get(key)?.played) set(key, { played: true }) }
 export const stop = (key: string) => stops.get(key)?.abort()
 
@@ -101,7 +111,13 @@ async function work(key: string, source: Source, options: Options, fresh: boolea
   try {
     let files: Sample, route: Route | null = 'supabase', repo: RepoFiles | null = null
     if (source.kind === 'sample') files = await loadSample(source.name).catch(async (e: unknown) => { await orReload(e); throw new Failed(RUN_TROUBLE['no-start']) })
-    else {
+    else if (source.kind === 'database') {
+      const live = databases.get(source.id)
+      if (!live) throw new Failed(TROUBLE.database_gone)
+      files = { sql: live.kind === 'supabase' ? live.files : [], code: [] }
+      route = live.kind
+      if (route !== 'supabase') repo = { repo: '', commit: null, root: '', sql: [], code: [], skipped: 0, moved: null, amplify: route === 'amplify' ? live.files : null, postgres: route === 'postgres' ? live.files : null }
+    } else {
       repo = await repoFor(source.address, { signal, fresh, onAuto: (auto) => put({ auto }) }, key)
       files = { sql: repo.sql, code: repo.code }
       route = choose(repo)

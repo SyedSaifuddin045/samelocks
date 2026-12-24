@@ -53,13 +53,13 @@ export function TryChange({ id, title, kind, base, blocked, onRetry, auto, examp
   const stop = () => { work.current?.abort(); setAsked(false) }
   const waiting = asked && !blocked
   return <div className="wrap try">
-    <div><h1 tabIndex={-1}>Try a change</h1><p>Paste a new migration for {title}. We attack the app without it, then with it, and tell you if anyone new gets in.</p>
-      <div className="push"><SqlEditor label="Your migration" value={sql} onChange={edit} hint={kind === 'amplify' ? 'It must be written for Amplify, where user IDs are text. Nothing is saved, and your deployed app is not touched.' : 'Write it as you would for your own database. Nothing is saved, and your database is not touched.'} /></div>
-      {empty && <p className="push" role="alert"><strong>There is no SQL to test yet.</strong> Paste a migration first.</p>}
+    <div><h1 tabIndex={-1}>Try a change</h1><p>Paste a new change to {title}’s database (a migration). We try to get in without it, then with it, and tell you if anyone new does.</p>
+      <div className="push"><SqlEditor label="Your database change" value={sql} onChange={edit} hint={kind === 'amplify' ? 'It must be written for Amplify, where user IDs are text. Nothing is saved, and your deployed app is not touched.' : 'Write it as you would for your own database. Nothing is saved, and your database is not touched.'} /></div>
+      {empty && <p className="push" role="alert"><strong>There is no SQL to test yet.</strong> Paste a change first.</p>}
       <div className="push"><Actions><Button busy={waiting} onClick={test}>{waiting ? 'Testing' : 'Test this change'}</Button>{waiting && <TextButton onClick={stop}>Stop</TextButton>}</Actions></div></div>
     <div ref={out} className="out-place" role="status">
       {blocked ? <ErrorPanel trouble={blocked}><Button onClick={onRetry}>Try again</Button></ErrorPanel>
-        : waiting ? <Card className="out">{auto ?? own ? <Countdown auto={(auto ?? own)!} /> : <Busy live={false}>{base ? 'Attacking the app without this change, then with it' : `Getting ${title} ready`}</Busy>}</Card>
+        : waiting ? <Card className="out">{auto ?? own ? <Countdown auto={(auto ?? own)!} /> : <Busy live={false}>{base ? 'Trying to get in without this change, then with it' : `Getting ${title} ready`}</Busy>}</Card>
         : says ? <Outcome says={says} />
         : trouble ? <ErrorPanel trouble={{ ...trouble, fix: trouble.code === 'stopped' ? 'Nothing was compared.' : trouble.fix }}><Button onClick={test}>Test it again</Button></ErrorPanel>
         : edited ? <Card className="out"><h2>You changed the SQL.</h2><p className="soft">This version has not been tested yet. Test it to get an answer.</p></Card>

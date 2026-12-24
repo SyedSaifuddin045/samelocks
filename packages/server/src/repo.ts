@@ -103,6 +103,11 @@ export const repoRoute = handler(async (req) => { slow(req); return read(req) })
  * still works, with a limit for each server instead.
  */
 export function repoRouteWithin(rpc: Rpc, dailyMs = 50_000) {
-  const spend = budget(async (name, args) => { try { return await rpc(name, args) } catch (e) { console.error(e); everyone(new Request('http://all')); return 0 } }, 'repo', 5000, dailyMs), everyone = limiter(20, 60_000)
+  const spend = reading(rpc, dailyMs)
   return handler(async (req) => { slow(req); return spend(() => read(req)) })
+}
+/** The daily budget for reading, shared by repos and databases. */
+export function reading(rpc: Rpc, dailyMs = 50_000) {
+  const everyone = limiter(20, 60_000)
+  return budget(async (name, args) => { try { return await rpc(name, args) } catch (e) { console.error(e); everyone(new Request('http://all')); return 0 } }, 'repo', 5000, dailyMs)
 }

@@ -71,7 +71,7 @@ describe.concurrent('one answer for agents', () => {
   }, 60_000)
   it('never passes what it could not test', async () => {
     const none = await quickCheck({ check: 'today', kind: 'postgres', files: [{ path: 's.sql', sql: 'create table t (id int);' }] }), nothing = await quickCheck({ check: 'today', kind: 'supabase', files: [{ path: '1.sql', sql: 'select 1;' }] }), broken = await quickCheck({ check: 'today', kind: 'supabase', files: [...crew, { path: 'supabase/migrations/9.sql', sql: 'alter table public.nope add x int;' }].filter((f) => !/invoices/.test(f.path)) })
-    expect([none, nothing, broken].map((r) => [r.answer.status, r.answer.complete])).toEqual([['incomplete', false], ['incomplete', false], ['incomplete', false]]); expect(none.answer.summary).toContain('no row rules')
+    expect([none, nothing, broken].map((r) => [r.answer.status, r.answer.complete])).toEqual([['incomplete', false], ['incomplete', false], ['incomplete', false]]); expect(none.answer.summary).toContain('no access rules')
   }, 30_000)
   it('does not call a project clear when one statement did not run', async () => {
     const locked = 'create table public.notes (id int primary key, user_id uuid references auth.users(id), body text); alter table public.notes enable row level security; create policy p on public.notes for all using (auth.uid() = user_id);'

@@ -41,11 +41,11 @@ describe('an Amplify project we never translated', () => {
   it('finds an open table, and a fix that closes it', async () => {
     const open = `create table public.notes (id uuid primary key default gen_random_uuid(), author_id text not null, body text); alter table public.notes disable row level security; grant select, insert, update, delete on public.notes to anon, authenticated;`
     const r = await project(ORDERS, open)
-    expect(levels(r)).toEqual({ notes: 'unlocked', orders: 'private' }); expect(r.today.things[0]!.why).toMatch(/^Row rules were turned off\. Anyone, even signed out/)
+    expect(levels(r)).toEqual({ notes: 'unlocked', orders: 'private' }); expect(r.today.things[0]!.why).toMatch(/^Access rules were turned off\. Anyone, even signed out/)
     expect(r.fixes).toMatchObject([{ table: 'notes', column: 'author_id' }])
     const after = await project(ORDERS, open, r.fixes[0]!.sql); expect(levels(after)).toEqual({ notes: 'private', orders: 'private' }); expect(after.grid['notes.update.owner']!.result).toBe('allow')
   }, 40_000)
-  it('offers no fix when switching row rules on would wake a rule that lets everyone in', async () => {
+  it('offers no fix when switching access rules on would wake a rule that lets everyone in', async () => {
     const r = await project(`create table public.notes (id uuid primary key default gen_random_uuid(), author_id text not null); create policy old on public.notes for select using (true); alter table public.notes disable row level security; grant select, insert on public.notes to anon, authenticated;`)
     expect([levels(r).notes, r.fixes]).toEqual(['unlocked', []])
   }, 40_000)
@@ -62,7 +62,7 @@ describe('an Amplify project we never translated', () => {
     // A new view follows the rules of whoever looks, so the same view without that setting shows strangers nothing.
     expect((await project(ORDERS, 'create view public.v as select * from public.orders; grant select on public.v to anon;')).grid['v.view.stranger']!.result).toBe('deny')
   }, 60_000)
-  it('keeps a view that ignores row rules the same after a move, and does not say otherwise', async () => {
+  it('keeps a view that ignores access rules the same after a move, and does not say otherwise', async () => {
     const r = await check([{ path: '1.sql', sql: `create table public.t (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id)); alter table public.t enable row level security;
 create view public.v with (security_invoker = false) as select * from public.t;` }])
     expect([r.source['v.view.stranger']!.seen, r.target['v.view.stranger']!.seen, r.passed]).toEqual([2, 2, true]); expect(r.translation.findings.some((f) => f.what.includes('through view'))).toBe(false)

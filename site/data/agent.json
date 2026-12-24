@@ -13,7 +13,7 @@
     "problems": [
      {
       "what": "receipts",
-      "why": "Row rules were never turned on. Anyone, even signed out, can read, add, change and delete rows here.",
+      "why": "Access rules were never turned on. Anyone, even signed out, can read, add, change and delete rows here.",
       "who": "anyone, even signed out",
       "can": [
        "read",
@@ -28,7 +28,7 @@
     "private": [],
     "errors": [],
     "questions": [],
-    "next": "Change the migration so these people are kept out, then check it again before applying it. A new table needs row rules turned on and a rule that ties each row to its owner.",
+    "next": "Change the migration so these people are kept out, then check it again before applying it. A new table needs access rules turned on and a rule that ties each row to its owner.",
     "left_out": 0
    },
    "cells": {

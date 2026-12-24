@@ -9,18 +9,18 @@ const BIG = /(pglite|libpg-query)[^/]*\.(bin|wasm|data)$/, TOTAL = Object.values
 function counted(page: Page) { const asked: string[] = []; page.context().on('request', (r) => { if (BIG.test(r.url())) asked.push(r.url().split('/').pop()!) }); return asked }
 /** Holds each big file until it is let go. */
 async function held(page: Page) { let go = () => {}; const gate = new Promise<void>((r) => { go = r }); await page.context().route(BIG, async (r) => { if (!/pglite-data/.test(r.request().url())) return r.continue(); await gate; await r.continue() }); return go }
-const crewboard = (page: Page) => page.locator('#own').getByRole('link', { name: 'Check Crewboard' })
+const crewboard = (page: Page) => page.locator('#samples').getByRole('link', { name: 'Check Crewboard' })
 const amount = async (page: Page) => parseFloat((await page.locator('.load p').innerText()).match(/^[\d.]+/)?.[0] ?? '0')
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`shows blank keys and what has really arrived (${reducedMotion})`, async ({ page }) => {
   await page.emulateMedia({ reducedMotion }); const go = await held(page); await page.goto('/check?sample=crewboard')
-  await expect(page.locator('h1')).toHaveText('Loading the check'); await expect(page.locator('.band [role=status]')).toHaveText('Loading the check'); await expect(page.locator('.band .key-pair:visible')).toHaveCount(1); await expect(page.locator('.band .key-label')).toHaveCount(0)
+  await expect(page.locator('h1')).toHaveText('Getting ready'); await expect(page.locator('.band [role=status]')).toHaveText('Getting ready'); await expect(page.locator('.band .key-pair:visible')).toHaveCount(1); await expect(page.locator('.band .key-label')).toHaveCount(0)
   // Everything but the held file is here, and the page does not claim more than that.
   const bar = page.getByRole('progressbar'); await expect(bar).toHaveAttribute('aria-valuenow', /^6\d$/); await page.waitForTimeout(700); await expect(bar).toHaveAttribute('aria-valuenow', /^6\d$/); expect(await amount(page)).toBe(mb(TOTAL - sizes['pglite-data'].packed))
   const before = (await page.locator('.band .key-pair:visible').boundingBox())!; go(); await expect(page.locator('.band .key-label').first()).toBeAttached(); const after = (await page.locator('.band .key-pair:visible').boundingBox())!
   expect([Math.round(after.width - before.width), Math.round(after.height - before.height), Math.round(after.y - before.y)]).toEqual([0, 0, 0]); await expect(page.getByRole('button', { name: 'See every detail' })).toBeVisible()
 })
-test('it can be stopped while it loads', async ({ page }) => { await held(page); await page.goto('/check?sample=crewboard'); await expect(page.locator('h1')).toHaveText('Loading the check'); await page.getByRole('button', { name: 'Stop', exact: true }).click(); await expect(page.locator('h1')).toHaveText('Stopped.') })
+test('it can be stopped while it loads', async ({ page }) => { await held(page); await page.goto('/check?sample=crewboard'); await expect(page.locator('h1')).toHaveText('Getting ready'); await page.getByRole('button', { name: 'Stop', exact: true }).click(); await expect(page.locator('h1')).toHaveText('Stopped.') })
 test('a file that breaks off while loading is loaded again', async ({ page }) => {
   let n = 0; await page.context().route(/pglite-data/, (r) => (++n === 1 ? r.abort() : r.continue())); await page.goto('/check?sample=crewboard'); await expect(page.getByText(/Loading it again by ourselves/)).toBeVisible(); await expect(page.getByRole('button', { name: 'See every detail' })).toBeVisible()
 })
@@ -28,7 +28,7 @@ test('pointing at a check starts loading, and nothing is loaded twice', async ({
   const asked = counted(page); await page.goto('/'); await page.waitForLoadState('networkidle'); expect(asked).toEqual([])
   const go = await held(page); await crewboard(page).hover(); await expect.poll(() => asked.length).toBe(3)
   // Started while the files are still coming: the same worker goes on.
-  await crewboard(page).click(); await expect(page.locator('h1')).toHaveText('Loading the check'); go(); await expect(page.getByRole('button', { name: 'See every detail' })).toBeVisible(); expect(asked).toHaveLength(3)
+  await crewboard(page).click(); await expect(page.locator('h1')).toHaveText('Getting ready'); go(); await expect(page.getByRole('button', { name: 'See every detail' })).toBeVisible(); expect(asked).toHaveLength(3)
 })
 test('the keyboard and touch start it too', async ({ page, browser }) => {
   const asked = counted(page); await page.goto('/'); await crewboard(page).focus(); await expect.poll(() => asked.length).toBe(3)
@@ -59,7 +59,7 @@ async function line({ speed, change }: Line = {}) {
 const done = (page: Page) => expect(page.getByRole('button', { name: 'See every detail' })).toBeVisible({ timeout: 25_000 })
 
 for (const width of [390, 1440]) test(`on a slow connection the amount grows step by step, at ${width}`, async ({ page }) => {
-  const l = await line({ speed: 300_000 }); await page.setViewportSize({ width, height: 900 }); await page.goto(`${l.url}/check?sample=crewboard`); await expect(page.locator('h1')).toHaveText('Loading the check'); const seen: number[] = []
+  const l = await line({ speed: 300_000 }); await page.setViewportSize({ width, height: 900 }); await page.goto(`${l.url}/check?sample=crewboard`); await expect(page.locator('h1')).toHaveText('Getting ready'); const seen: number[] = []
   await expect(page.locator('.load p')).toHaveText(new RegExp(`^[\\d.]+ of ${mb(TOTAL).toFixed(1)} MB is here\\.$`))
   for (let i = 0; await page.locator('.load').count(); i++) { seen.push(await page.locator('.load p').innerText({ timeout: 500 }).then(parseFloat, () => NaN)); if (i === 8 && process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/slow-${width}.png` }); await page.waitForTimeout(150) }
   const real = seen.filter((x) => !Number.isNaN(x)); expect(real).toEqual([...real].sort((a, b) => a - b)); expect(new Set(real).size).toBeGreaterThan(9); expect(Math.max(...real)).toBeLessThanOrEqual(mb(TOTAL)); await done(page); l.close()

@@ -23,7 +23,7 @@ export function headline(m: Model, passed: boolean): string {
   const outcome = outcomeOf(m, passed)
   if (outcome === 'looser') return gainedLine(m.all.filter((p) => p.verdict === 'looser'))
   if (outcome === 'incomplete') return 'Not a pass yet.'
-  // Counted by table, view or function, because twelve stricter permissions are often one table.
+  // Counted by table, view or function, because twelve stricter locks are often one table.
   const tighter = new Set(m.all.filter((p) => p.verdict === 'stricter').map((p) => p.thing)).size
   return `Your locks still match.${tighter === 1 ? ' One is tighter.' : tighter ? ' Some are tighter.' : ''}`
 }
@@ -32,28 +32,28 @@ export interface Extra { openTables?: string[]; stillOpen?: boolean; rows?: Full
 /** The line beside it: the counts, and what changed. */
 export function summary(m: Model, passed: boolean, { openTables = [], stillOpen = false, rows = [], loadErrors = null }: Extra = {}): string {
   const n = tally(m), outcome = outcomeOf(m, passed), tight = [...new Set(m.all.filter((p) => p.verdict === 'stricter').map((p) => p.thing))]
-  if (outcome === 'looser') return 'They could not do this before the move, so there is no download. This is a fault in our translation, not in your app.'
+  if (outcome === 'looser') return 'They could not do this before the move, so there is no download. This is a fault in the version we wrote, not in your app.'
   const many = new Set(m.all.filter((p) => !isWay(p.act)).map((p) => p.thing)).size
   if (outcome === 'incomplete') {
-    const why = loadErrors ? `, because some of the ${loadErrors === 'source' ? 'original' : 'translated'} SQL did not load` : ''
+    const why = loadErrors ? `, because some of the ${loadErrors === 'source' ? 'original' : 'Amplify'} SQL did not load` : ''
     if (!n.total) return 'There was nothing here we could test. That is not the same as being locked.'
-    if (!n.untested) return `Some of the SQL did not load, so this list may be missing something. The ${some(n.total, 'permission')} we could test ${n.stricter ? `are the same or stricter` : 'are the same'}.`
-    return `${n.untested} of ${some(n.total, 'permission')} could not be tested${why}. ${n.same + n.stricter === 0 ? 'Nothing else was compared.' : n.stricter ? `${n.same} are the same${many > 12 ? ` across ${many} tables, views and functions` : ''} and ${n.stricter} ${n.stricter === 1 ? 'is' : 'are'} stricter.` : `The other ${n.same} ${n.same === 1 ? 'is' : 'are'} the same.`}`
+    if (!n.untested) return `Some of the SQL did not load, so this list may be missing something. The ${some(n.total, 'lock')} we could test ${n.stricter ? `are the same or stricter` : 'are the same'}.`
+    return `${n.untested} of ${some(n.total, 'lock')} could not be tested${why}. ${n.same + n.stricter === 0 ? 'Nothing else was compared.' : n.stricter ? `${n.same} are the same${many > 12 ? ` across ${many} tables, views and functions` : ''} and ${n.stricter} ${n.stricter === 1 ? 'is' : 'are'} stricter.` : `The other ${n.same} ${n.same === 1 ? 'is' : 'are'} the same.`}`
   }
   if (n.stricter) {
     const only = tight.length === 1 ? tight[0]! : null, was = only && openTables.includes(only), after = m.all.filter((p) => p.thing === only && p.after === 'allow').map((p) => p.person)
     const now = !after.length ? 'now it lets nobody in' : after.every((p) => p === 'owner') ? 'now only the owner gets in' : 'now fewer people get in'
-    return `${n.same} permissions are the same. ${n.stricter} ${n.stricter === 1 ? 'is' : 'are'} stricter, ${n.stricter === 1 ? '' : tight.length === 1 ? 'all ' : ''}on ${names(tight)}.${was ? ` It was open to everyone, and ${now}.` : ''}`
+    return `${n.same} locks are the same. ${n.stricter} ${n.stricter === 1 ? 'is' : 'are'} stricter, ${n.stricter === 1 ? '' : tight.length === 1 ? 'all ' : ''}on ${names(tight)}.${was ? ` It was open to everyone, and ${now}.` : ''}`
   }
   const need = rows.filter((r) => r.status === 'needs-you'), lost = [
     need.some((r) => r.feature === 'storage' || /\bstorage\b/.test(r.what)) && 'files', need.some((r) => r.feature === 'live' || /realtime/.test(r.what)) && 'live updates',
     need.some((r) => /\bcron\b/.test(r.what)) && 'a scheduled job'].filter((x): x is string => !!x)
   const tail = need.length ? ` ${cap(count(need.length))} ${need.length === 1 ? 'feature needs' : 'features need'} you.${lost.length ? ` ${cap(list(lost))} ${lost.length === 1 && lost[0] === 'a scheduled job' ? 'has' : 'have'} no match on Amplify.` : ''}`
     : stillOpen ? ' Some doors were open before the move and still are.' : ''
-  return `${some(n.total, 'permission')} compared. Nobody gained access and nobody lost it.${tail}`
+  return `${some(n.total, 'lock')} compared. Nobody gained access and nobody lost it.${tail}`
 }
 
-/** What to say about one permission in the detail panel. */
+/** What to say about one lock in the detail panel. */
 export function reason(p: Permission): string {
   const rows = (s: string) => Number(/^(\d+)/.exec(s)?.[1] ?? 1), who = p.person === 'stranger' ? 'A stranger' : p.person === 'other' ? 'Another user' : p.person === 'admin' ? 'An admin' : 'The owner'
   if (p.verdict === 'looser' && p.before === 'allow') return `Opens on both sides, but ${some(rows(p.notes[0]), 'row')} before and ${some(rows(p.notes[1]), 'row')} after. More rows count as gained access.`

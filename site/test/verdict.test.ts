@@ -13,7 +13,7 @@ describe('the headline', () => {
     expect(headline(model(same), true)).toBe(PASS)
     for (const [cells, passed] of [[same, false], [{ ...same, 'x.select.other': ['deny', 'untested', 'untested'] }, true], [{ ...same, 'x.select.other': ['deny', 'allow', 'looser'] }, true], [{}, true]] as [Cells, boolean][]) { expect(headline(model(cells), passed)).not.toContain('match'); expect(outcomeOf(model(cells), passed)).not.toBe('passed') }
   })
-  it('counts tighter by table, not by permission', () => {
+  it('counts tighter by table, not by lock', () => {
     const four = Object.fromEntries(['select', 'insert', 'update', 'delete'].map((a) => [`invoices.${a}.stranger`, ['allow', 'deny', 'stricter']])) as Cells
     expect(headline(model({ ...same, ...four }), true)).toBe(`${PASS} One is tighter.`)
     expect(headline(model({ ...same, ...four, 'jobs.update.other': ['allow', 'deny', 'stricter'] }), true)).toBe(`${PASS} Some are tighter.`)
@@ -25,16 +25,16 @@ describe('the headline', () => {
     expect(headline(model({ 'jobs.select.other': ['allow', 'allow', 'looser'] }), false)).toBe('Another user now gets more rows from jobs.')
   })
   it('never calls untested a pass in the line beside it', () => {
-    expect(summary(model({ ...same, 'x.select.other': ['deny', 'untested', 'untested'] }), false)).toBe('1 of 3 permissions could not be tested. The other 2 are the same.')
+    expect(summary(model({ ...same, 'x.select.other': ['deny', 'untested', 'untested'] }), false)).toBe('1 of 3 locks could not be tested. The other 2 are the same.')
     expect(summary(model({}), false)).toContain('not the same as being locked')
-    expect(summary(model(same), true)).toBe('2 permissions compared. Nobody gained access and nobody lost it.')
+    expect(summary(model(same), true)).toBe('2 locks compared. Nobody gained access and nobody lost it.')
   })
 })
 describe('Crewboard, as recorded from the engine', () => {
   const r = recorded.report as never as { source: never; target: never; verdicts: never; passed: boolean }, m = fromGrids(r.source, r.target, r.verdicts)
   it('reads as the design has it', () => {
     expect(headline(m, r.passed)).toBe(`${PASS} One is tighter.`)
-    expect(summary(m, r.passed, { openTables: ['invoices'] })).toBe('51 permissions are the same. 12 are stricter, all on `invoices`. It was open to everyone, and now it lets nobody in.')
+    expect(summary(m, r.passed, { openTables: ['invoices'] })).toBe('51 locks are the same. 12 are stricter, all on `invoices`. It was open to everyone, and now it lets nobody in.')
     expect(explain(m, 'stranger')).toBe('In the original, a stranger could read, add, change and delete invoices. On Amplify, those four no longer open.')
     expect(firstPerson(m)).toBe('stranger'); expect(cutsFor(m, 'stranger').map((c) => c.thing).filter((x, i, a) => a.indexOf(x) === i)).toEqual(['invoices', 'clients', 'job_notes', 'jobs', 'profiles', 'owns_job'])
   })

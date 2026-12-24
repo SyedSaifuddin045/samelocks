@@ -32,7 +32,7 @@ export type ChangeVerdict = Verdict | 'new' | 'removed'
 export interface ChangeNote { what: string; why: string }
 export interface ChangeReport {
   /**
-   * opens: someone gets in who could not before, a new table has no row rules, or people can give themselves a powerful role.
+   * opens: someone gets in who could not before, a new table has no access rules, or people can give themselves a powerful role.
    * review: nobody new got in with our rows, but something needs a person to look.
    * untested: part of it could not be tested. failed: it did not run, so nothing was compared.
    * clear: everything was tested and nobody new got in.
@@ -49,11 +49,11 @@ export interface ChangeReport {
 }
 
 export const PROBLEMS: Record<Problem, string> = {
-  no_rules: "This database has no row rules, so your app's own code decides who gets in. We test rules inside the database and cannot check that code.",
-  not_loaded: 'The SQL turns row rules on, but for tables that did not load here. They are often made in another file, so add that one too.',
-  not_postgres: 'This SQL is for another kind of database. Only Postgres can keep row rules in the database, so there is nothing here for us to test.',
+  no_rules: "This database has no access rules, so your app's own code decides who gets in. We test rules inside the database and cannot check that code.",
+  not_loaded: 'The SQL turns access rules on, but for tables that did not load here. They are often made in another file, so add that one too.',
+  not_postgres: 'This SQL is for another kind of database. Only Postgres can keep access rules in the database, so there is nothing here for us to test.',
 }
-export const ASSUMED = 'The SQL does not say which role your app connects as. We tried one that does not own the tables. If your app connects as the role that owns them, row rules do not hold it back unless they are forced.'
+export const ASSUMED = 'The SQL does not say which role your app connects as. We tried one that does not own the tables. If your app connects as the role that owns them, access rules do not hold it back unless they are forced.'
 
 /** A new migration runs last, whatever it is called. The original is loaded in name order, so it needs a name that sorts last. */
 const LAST = /^\uffff\d+\//, last = (at: number, path: string) => `\uffff${String(at).padStart(6, '0')}/${path}`
@@ -219,7 +219,7 @@ function explain(was: Facts, is: Facts, after: Grid, verdicts: Record<string, Ch
   for (const n of is.named) if (was.kinds.has(n.table) && !seats.has(seat(n)) && verdicts[cellKey(n.table, n.action, 'owner')] !== 'looser') { const k = `rule "${n.rule}" on ${n.table}`; newSeats.set(k, (newSeats.get(k) ?? new Set()).add(n.column)) }
   for (const [what, cols] of newSeats) notes.push({ what, why: `It lets in whoever is named in ${[...cols].join(' and ')}, who could not do this before.` })
   for (const k of changed(was.limits, is.limits)) notes.push({ what: `restriction on ${k}`, why: 'This rule held people back, and it was changed or removed.' })
-  // Row rules decide which rows. These decide which columns, and our attack uses only one or two of them.
+  // Access rules decide which rows. These decide which columns, and our attack uses only one or two of them.
   const columns = new Map<string, string[]>()
   const existed = new Set([...was.columns].map((c) => c.split(' ').slice(2).join(' ')))
   const whole = (t: string, facts: Facts, role: string, priv: string) => [...facts.columns].some((c) => c.startsWith(`${role} ${priv} ${t}.`))

@@ -10,7 +10,7 @@ export interface RuleRef { name: string; sql: string; file: string; line: number
 export interface Gained { key: string; before: RuleRef[]; after: RuleRef[] }
 
 interface Rule { name: string; table: string; permissive: string; roles: string[]; cmd: string; qual: string | null; check: string | null }
-/** Asked of the database, so rules that were dropped, or never loaded, are not listed. Only tables with row rules on. */
+/** Asked of the database, so rules that were dropped, or never loaded, are not listed. Only tables with access rules on. */
 export async function rulesInForce({ db }: World): Promise<Rule[]> {
   return (await db.query<Rule>(`select policyname as name, tablename as table, permissive, roles::text[] as roles, lower(cmd) as cmd, qual, with_check as check from pg_policies p
     where schemaname = 'public' and (select relrowsecurity from pg_class where relnamespace = 'public'::regnamespace and relname = p.tablename) order by policyname`)).rows
@@ -31,7 +31,7 @@ function find({ rules, cat, stmts }: Side, key: string): RuleRef[] {
   const functions = (name: string) => [...cat.functions.values()].filter((f) => f.name === name).map((f) => ref(f.name, f.stmt))
   if (action === 'view') return cat.views.filter((v) => relName(v.node.view) === thing).map((v) => ref(thing, v))
   if (action === 'call') return functions(thing)
-  // Signing up is not covered by row rules. Its own function decides what a new user starts with.
+  // Signing up is not covered by access rules. Its own function decides what a new user starts with.
   if (action === 'self-signup') return [...new Set([...cat.triggers.filter((t) => t.table === 'auth.users').map((t) => t.fn), 'complete_signup'])].flatMap(functions)
   const cmd = action.replace('self-', ''), role = person === 'stranger' ? 'anon' : 'authenticated'
   return rules.filter((r) => r.table === thing && (r.cmd === 'all' || r.cmd === cmd) && (r.roles.includes('public') || r.roles.includes(role))).map((r) => {

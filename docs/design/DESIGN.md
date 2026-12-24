@@ -222,6 +222,13 @@ A repo with both Supabase and Amplify migrations but no `samelocks.json` starts 
 - When `problem` is set, show "Nothing was tested". It must not look like a pass.
 - "Try a change" is also one page. Its hint names the kind of SQL to paste.
 
+### Three ways in, and plain words (24 December 2026, asked for by the owner)
+
+- **Three ways to show an app**, as tabs: GitHub link, Database link, Copy and paste. A database link is sent once by POST, never put in an address, never kept. Its result lives in this tab under a random id, so a refresh asks for it again.
+- **Step by step** (`?slow=1`) is the same check, paced to be read: five steps, one try at a time. It never shows a result that has not arrived, and skipping is always possible.
+- **Words people see:** "lock" for a permission, "try to get in" for attack, "the Amplify copy" or "version" for translation, "database change" for migration, "access rules" for row rules. Stranger, Another user, Owner, Same, Stricter, Looser and Not tested stay, and the first page explains each.
+- **Space:** 120 px between sections, 88 px on tablets and 72 px on phones. The one form on the first page stands on a pale stretch of its own.
+
 ## 13. Not in the design
 
 These are not built, so the mockup must not suggest them: accounts, pricing, dashboards or history, connecting to private repos (people can choose files from their computer instead), automatic pull requests, AI explanations, copying data or users, testimonials, customer logos and scores out of 100.

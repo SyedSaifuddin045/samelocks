@@ -72,7 +72,7 @@ export function toAsk(p: Pick<Picked, 'sql' | 'code' | 'amplify' | 'postgres'>, 
   const hinted = q.check === 'move' || q.change.some((c) => /(^|\/)supabase\/migrations\//.test(c.path)) ? 'supabase' : undefined
   const kind = q.kind ?? (hinted && found[hinted] ? hinted : (Object.keys(found)[0] as CheckKind | undefined))
   if (q.check === 'move' && kind !== 'supabase') throw new Refused('not_supabase', 'Only a Supabase project can be moved to Amplify.')
-  if (!kind || !found[kind]) throw new Refused('not_found_here', kind ? `This project has no ${{ supabase: 'supabase/migrations folder', amplify: 'Amplify migrations beside an amplify.jsonc', postgres: 'plain Postgres SQL with row rules' }[kind]}.` : 'No database rules were found in this project.')
+  if (!kind || !found[kind]) throw new Refused('not_found_here', kind ? `This project has no ${{ supabase: 'supabase/migrations folder', amplify: 'Amplify migrations beside an amplify.jsonc', postgres: 'plain Postgres SQL with access rules' }[kind]}.` : 'No database rules were found in this project.')
   return { check: q.check, kind, files: found[kind], ...(q.check === 'move' && { code: p.code }), ...(q.change.length && { change: q.change }), ...(q.connectsAs && { connectsAs: q.connectsAs }) }
 }
 

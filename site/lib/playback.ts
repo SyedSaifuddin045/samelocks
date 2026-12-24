@@ -1,17 +1,22 @@
-import type { Cell, Verdict } from '@samelocks/engine/types'
-import { buildModel, readKey, type Model, type Permission, type Thing } from './model.ts'
+import type { Cell, Person, Verdict } from '@samelocks/engine/types'
+import { buildModel, isWay, readKey, type Model, type Permission, type Thing } from './model.ts'
 import type { Run } from './session.ts'
-import { TABLE_ACTS, type Act } from './words.ts'
+import { PEOPLE, TABLE_ACTS, type Act } from './words.ts'
 
 export type Phase = 'reading' | 'translated' | 'original' | 'amplify' | 'done'
-export interface Seen { translated: boolean; source: number; sourceDone: boolean; target: number; done: boolean }
+export interface Seen { translated: boolean; source: number; sourceDone: boolean; target: number; done: boolean; /** Whether the try with this number deserves a longer look. */ look?: (side: 'original' | 'amplify', n: number) => boolean }
 const HOLD = 350, SPREAD = 750
+/** Step by step: how long each step stays, how many tries are shown one at a time, and how long the rest may take. */
+const SLOW = { reading: 3600, translated: 5000, rest: 1800, single: 24, original: { each: 430, rest: 6500 }, amplify: { each: 280, rest: 4500 }, look: 1500 }
 
 /**
  * Paces results that arrive faster than anyone can watch. It never shows a
- * result that has not arrived, and adds at most about two seconds.
+ * result that has not arrived, and adds at most about two seconds. Step by
+ * step, the same results are shown slowly enough to read.
  */
 export class Player {
+  readonly slow: boolean
+  constructor(slow = false) { this.slow = slow }
   phase: Phase = 'reading'
   left = 0
   right = 0
@@ -19,12 +24,17 @@ export class Player {
   step(ms: number, now: Seen, rush = false): boolean {
     const was = `${this.phase} ${Math.floor(this.left)} ${Math.floor(this.right)}`
     this.#held += ms
-    const go = (n: number, have: number) => (rush ? have : Math.min(have, n + (Math.max(have, 24) / SPREAD) * ms))
-    if (this.phase === 'reading') { if (now.translated && (rush || this.#held >= HOLD)) this.#to('translated') }
-    else if (this.phase === 'translated') { if (rush || this.#held >= HOLD) this.#to('original') }
-    else if (this.phase === 'original') { this.left = go(this.left, now.source); if (now.sourceDone && this.left >= now.source) this.#to('amplify') }
-    else if (this.phase === 'amplify') { this.right = go(this.right, now.target); if (now.done && this.right >= now.target) this.#to('done') }
+    const go = (n: number, have: number) => (rush ? have : Math.min(have, n + ms / (this.slow ? this.#pace(n, have, now) : SPREAD / Math.max(have, 24)))), hold = (slow: number, fast: number) => rush || this.#held >= (this.slow ? slow : fast)
+    if (this.phase === 'reading') { if (this.slow && !now.translated) this.#held = 0; if (now.translated && hold(SLOW.reading, HOLD)) this.#to('translated') }
+    else if (this.phase === 'translated') { if (hold(SLOW.translated, HOLD)) this.#to('original') }
+    else if (this.phase === 'original') { this.left = go(this.left, now.source); if (this.left < now.source) this.#held = 0; if (now.sourceDone && this.left >= now.source && hold(SLOW.rest, 0)) this.#to('amplify') }
+    else if (this.phase === 'amplify') { this.right = go(this.right, now.target); if (this.right < now.target) this.#held = 0; if (now.done && this.right >= now.target && hold(SLOW.rest, 0)) this.#to('done') }
     return was !== `${this.phase} ${Math.floor(this.left)} ${Math.floor(this.right)}`
+  }
+  /** Milliseconds for the next try. The first few are slow enough to read, and then it speeds up. */
+  #pace(n: number, have: number, now: Seen) {
+    const side = this.phase === 'amplify' ? 'amplify' : 'original', { each, rest } = SLOW[side]
+    return now.look?.(side, Math.floor(n)) ? SLOW.look : n < SLOW.single ? each : Math.min(each, rest / Math.max(1, have - SLOW.single))
   }
   #to(phase: Phase) { this.phase = phase; this.#held = 0 }
 }
@@ -69,3 +79,14 @@ export class Film {
     return { ...m, things }
   }
 }
+
+/** The latest try, and everything tried on the same table so far. */
+export interface Now { person: Person; thing: string; act: Act; result: Cell; /** What the same try did on the other copy. */ was: Cell | null; acts: Act[]; people: Person[]; done: Record<string, Cell> }
+export function nowTrying(cells: Run['cells']['source'], n: number, other: Run['cells']['source'] = []): Now | null {
+  const last = cells[n - 1]
+  if (!last) return null
+  const { person, thing, act } = readKey(last[0]), mine = cells.map(([key, c]) => ({ ...readKey(key), result: c.result })).map((k, i) => ({ ...k, i })).filter((k) => k.thing === thing)
+  return { person, thing, act, result: last[1].result, was: other.find(([key]) => key === last[0])?.[1].result ?? null, acts: [...new Set(mine.map((k) => k.act))].filter((a) => !isWay(a) || a === act), people: PEOPLE.filter((p) => mine.some((k) => k.person === p)), done: Object.fromEntries(mine.filter((k) => k.i < n).map((k) => [`${k.act} ${k.person}`, k.result])) }
+}
+/** The first few tries worth a longer look: a stranger, or another user, who gets in. */
+export const worthALook = (cells: Run['cells']['source']) => new Set(cells.flatMap(([key, c], i) => (c.result === 'allow' && ['stranger', 'other'].includes(readKey(key).person) ? [{ key, n: i + 1 }] : [])).slice(0, 4).map((x) => x.key))

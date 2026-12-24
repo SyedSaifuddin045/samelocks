@@ -8,7 +8,7 @@ for (const [title, name, headline] of APPS) test(`${title}: from the first page 
   page.on('pageerror', (e) => wrong.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()) })
   await page.goto('/')
-  await page.locator('#own').getByRole('link', { name: `Check ${title}` }).click()
+  await page.locator('#samples').getByRole('link', { name: `Check ${title}` }).click()
   await page.getByRole('button', { name: 'See every detail' }).click()
   await expect(page).toHaveURL(`/check?sample=${name}&view=result`)
   await expect(page.locator('h1')).toHaveText(headline)

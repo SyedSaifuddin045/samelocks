@@ -54,7 +54,7 @@
   --s-7: 64px;
   --s-8: 96px;
   --gutter: 24px;
-  --section: 80px;
+  --section: 120px;
   --page: 1248px;
 
   /* Shape and time */
@@ -70,8 +70,8 @@
   --raise: 0 6px 18px rgb(16 41 45 / 0.14);
 }
 @media (max-width: 1000px) {
-  :root { --section: 46px; }
+  :root { --section: 88px; }
 }
 @media (max-width: 760px) {
-  :root { --gutter: 16px; --section: 48px; --size-30: 26px; }
+  :root { --gutter: 16px; --section: 72px; --size-30: 26px; }
 }

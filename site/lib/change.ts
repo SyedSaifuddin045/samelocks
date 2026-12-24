@@ -52,8 +52,8 @@ export function describe(r: ChangeReport, { word = 'change', deploy = false }: {
     ...(removed.length ? [{ title: `${names(removed)} ${removed.length === 1 ? 'is' : 'are'} gone`, text: `This ${word} removes ${removed.length === 1 ? 'it' : 'them'}, so there was nothing to compare.` }] : []),
   ]
   const same = entries.filter(([, v]) => v === 'same').length, other = entries.some(([, v]) => v !== 'same'), old = entries.filter(([, v]) => v !== 'new').length
-  const foot = !same ? '' : r.outcome === 'untested' ? `Check ${un.length === 1 ? (un[0]!.acts[0] === 'call' ? 'this function' : 'it') : 'these'} by hand. ${same === old ? `The ${same} permissions that were there before are the same.` : `${same} other permissions are the same.`}`
-    : other ? `The other ${same} permissions are the same.` : `All ${same} permissions are the same${r.outcome === 'clear' ? ` with this ${word}` : ''}.`
+  const foot = !same ? '' : r.outcome === 'untested' ? `Check ${un.length === 1 ? (un[0]!.acts[0] === 'call' ? 'this function' : 'it') : 'these'} by hand. ${same === old ? `The ${same} locks that were there before are the same.` : `${same} other locks are the same.`}`
+    : other ? `The other ${same} locks are the same.` : `All ${same} locks are the same${r.outcome === 'clear' ? ` with this ${word}` : ''}.`
   switch (r.outcome) {
     case 'opens': {
       const ways = looser.some((x) => x.acts.some(isWay)) || r.added.some((e) => e.level === 'promotable'), open = looser.filter((x) => !x.acts.some(isWay)), stranger = open.some((x) => x.persons.includes('stranger')) || r.added.some((e) => e.level === 'unlocked' && e.stranger.length), things = [...new Set([...open.map((x) => x.thing), ...r.added.filter((e) => BAD[e.level]).map((e) => e.name)])]

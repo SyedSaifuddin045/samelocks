@@ -18,7 +18,7 @@ describe('what the site says about its samples', () => {
   it.each(Object.keys(all) as (keyof typeof all)[])('%s: bundled as it is in the repo, and its counts are true', async (name) => {
     expect(await readSample(name)).toEqual(all[name])
     const r = await run({ ...all[name], acceptOwnerPolicies: [] }), n = tally(fromGrids(r.source, r.target, r.verdicts))
-    expect(r.passed).toBe(true); expect(ABOUT[name].result).toContain(`${n.total} permissions`); expect(ABOUT[name].result.includes('all the same')).toBe(n.stricter === 0)
+    expect(r.passed).toBe(true); expect(ABOUT[name].result).toContain(`${n.total} locks`); expect(ABOUT[name].result.includes('all the same')).toBe(n.stricter === 0)
     const need = /(\d+) features need you/.exec(ABOUT[name].result); if (need) expect(r.checklist.counts['needs-you']).toBe(Number(need[1]))
   })
   it('the recorded result is what the engine still says', () => { expect(recorded.report.verdicts).toEqual(base.verdicts); expect(recorded.report.passed).toBe(true) })
@@ -46,11 +46,11 @@ const CASES: Record<string, [sql: string, outcome: ChangeReport['outcome'], titl
 }
 describe('trying a change, in words', () => {
   const said = async (n: string) => { const r = await testChange({ translation: base.translation, change: CASES[n]![0] }); expect(r.outcome, n).toBe(CASES[n]![1]); const s = say(r); expect(s.title).toBe(CASES[n]![2]); return s }
-  it('opens', async () => { const s = await said('opens'); expect(s).toMatchObject({ bad: true, lead: 'Do not run it unless you mean to open `invoices` to the public.', foot: 'The other 62 permissions are the same.' }); expect(s.rows).toEqual([{ before: 'deny', after: 'allow', verdict: 'looser', who: 'Stranger', does: 'read', thing: 'invoices', says: 'Looser. Shut before, opens with this change.' }]) })
-  it('review', async () => { const s = await said('review'); expect(s.notes[0]).toMatchObject({ title: 'Rule "Shared jobs" on `jobs`' }); expect(s.foot).toBe('All 63 permissions are the same.') })
-  it('untested', async () => { const s = await said('untested'); expect(s.lead).toBe('So we cannot say that nobody new gets in.'); expect(s.rows[0]).toMatchObject({ who: 'Everyone', does: 'call', thing: 'jobs_between' }); expect(s.rows[0]!.says).toMatch(/^New, and not tested\. .*tstzrange/); expect(s.foot).toBe('Check this function by hand. The 63 permissions that were there before are the same.') })
+  it('opens', async () => { const s = await said('opens'); expect(s).toMatchObject({ bad: true, lead: 'Do not run it unless you mean to open `invoices` to the public.', foot: 'The other 62 locks are the same.' }); expect(s.rows).toEqual([{ before: 'deny', after: 'allow', verdict: 'looser', who: 'Stranger', does: 'read', thing: 'invoices', says: 'Looser. Shut before, opens with this change.' }]) })
+  it('review', async () => { const s = await said('review'); expect(s.notes[0]).toMatchObject({ title: 'Rule "Shared jobs" on `jobs`' }); expect(s.foot).toBe('All 63 locks are the same.') })
+  it('untested', async () => { const s = await said('untested'); expect(s.lead).toBe('So we cannot say that nobody new gets in.'); expect(s.rows[0]).toMatchObject({ who: 'Everyone', does: 'call', thing: 'jobs_between' }); expect(s.rows[0]!.says).toMatch(/^New, and not tested\. .*tstzrange/); expect(s.foot).toBe('Check this function by hand. The 63 locks that were there before are the same.') })
   it('failed', async () => { const s = await said('failed'); expect(s.notes).toEqual([{ title: 'Line 1, `begin`, and line 3, `commit`', text: 'Amplify already runs each migration as one transaction, and refuses begin and commit.' }]); expect(s.foot).toBe('Take out `begin` and `commit`, then test it again.') })
-  it('clear', async () => { expect(await said('clear')).toMatchObject({ rows: [], notes: [], foot: 'All 63 permissions are the same with this change.' }) })
+  it('clear', async () => { expect(await said('clear')).toMatchObject({ rows: [], notes: [], foot: 'All 63 locks are the same with this change.' }) })
   it('added', async () => { const s = await said('added'); expect(s.lead).toMatch(/^This adds a table/); expect(s.rows.map((r) => [r.who, r.does, r.thing, r.says])).toEqual([['Stranger and another user', '', 'materials', 'New. Stays shut.'], ['Owner', '', 'materials', 'New. Opens.']]) })
   it('blames the app, not the change, when the app itself does not load', () => { const s = say({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors: [{ file: 'migrations/1.sql', line: 2, statement: 'x', message: 'No.' }], userIds: {}, callables: [] }); expect(s.lead).toContain('The app itself did not load'); expect(TYPED).toBe('your change') })
 })

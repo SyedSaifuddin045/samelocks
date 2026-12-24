@@ -46,6 +46,6 @@ describe('who can get in today, worked out by hand', () => {
   it('is reported before the translated database is attacked, and goes in the download', async () => {
     const seen: string[] = [], input = sample('crewboard'), r = await run(input, (p) => seen.push(p.stage === 'cell' ? p.side : p.stage))
     expect(seen.lastIndexOf('source')).toBeLessThan(seen.indexOf('today')); expect(seen.indexOf('today')).toBeLessThan(seen.indexOf('target'))
-    expect((await bundleFiles('x', r)).find((f) => f.path === 'ACCESS-CHECK.md')!.text).toContain('| invoices | table | Row rules were never turned on.')
+    expect((await bundleFiles('x', r)).find((f) => f.path === 'ACCESS-CHECK.md')!.text).toContain('| invoices | table | Access rules were never turned on.')
   }, 40_000)
 })

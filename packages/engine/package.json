@@ -10,6 +10,7 @@
     "./worker": "./src/worker.ts",
     "./attack": "./src/attack.ts",
     "./bundle": "./src/bundle.ts",
+    "./live": "./src/live.ts",
     "./moved": "./src/moved.ts",
     "./node": "./src/node.ts",
     "./node-source": "./src/node-source.ts",

@@ -56,10 +56,10 @@ export function RepoForm({ start = '', first = null, action = 'Check this app', 
     : moved ? <ErrorPanel look="inline" id="repo-error" trouble={{ what: 'This app was already moved to Amplify. Which do you want to check?', fix: '', drawing: 'moved' }}><Button onClick={() => router.push(changeUrl({ source: moved }))}>What changed since the move</Button><Button line onClick={() => router.push(checkUrl({ source: moved, view: 'today', options: { ...NO_OPTIONS, original: true } }))}>The original again</Button></ErrorPanel>
     : !quiet ? notice : null
   return <form noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go() }}>
-    <Field ref={field} label="Your public GitHub repo" name="repo" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="github.com/someone/their-app" value={text} readOnly={busy}
+    <Field ref={field} label="Link to your app on GitHub" name="repo" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="github.com/someone/their-app" value={text} readOnly={busy}
       onChange={(e) => { setText(e.target.value); if (trouble && !trouble.again) setTrouble(null) }}
-      action={<Button type="submit" data-check busy={busy}>{busy ? 'Reading the repo' : action}</Button>}
-      error={trouble ? under : undefined} errorId="repo-error" hint={hint ?? 'Works with Supabase, AWS Amplify and other Postgres apps that keep their access rules in the repo. Your code is read, never run.'} />
+      action={<Button type="submit" data-check busy={busy}>{busy ? 'Reading your app' : action}</Button>}
+      error={trouble ? under : undefined} errorId="repo-error" hint={hint ?? 'The project must be public. We read your code and never run it. If it is private, use one of the other two ways.'} />
     {!trouble && under}
     {busy && <div className="line-in">{auto && <Countdown auto={auto} />}<TextButton onClick={cancel}>Cancel</TextButton></div>}
   </form>

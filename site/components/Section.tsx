@@ -18,7 +18,7 @@ export const Card = ({ pad = true, children, className = '' }: { pad?: boolean; 
 /** A row that leads to another page. */
 export const LinkRow = ({ title, children, action }: { title: string; children: ReactNode; action: ReactNode }) => <div className="linkrow"><div><h2>{title}</h2><p className="soft">{children}</p></div>{action}</div>
 /** A result belongs to one copy of a repo. This reads a new one. */
-export const CheckAgain = ({ onAgain }: { onAgain: () => void }) => <LinkRow title="Changed something in the repo?" action={<Button line onClick={onAgain}>Check again</Button>}>We read it again and run the whole check on the new copy.</LinkRow>
+export const CheckAgain = ({ onAgain }: { onAgain: () => void }) => <LinkRow title="Changed something in your app?" action={<Button line onClick={onAgain}>Check again</Button>}>We read it again and run the whole check again.</LinkRow>
 export const LinkRows = ({ children }: { children: ReactNode }) => <section className="sec wrap">{children}</section>
 /** A line down the side. Strong ones matter to the result. */
 export const Notice = ({ strong, title, children }: { strong?: boolean; title?: ReactNode; children: ReactNode }) => <div className={`note ${strong ? 'strong' : ''}`}>{title && <h3>{title}</h3>}{children}</div>

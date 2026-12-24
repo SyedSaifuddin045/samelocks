@@ -45,7 +45,7 @@ export const Legend = ({ sides = SIDES }: { sides?: Sides }) => <ul className="l
 
 const FIRST = 80
 interface ChartProps { model: Model; person: Person; onPerson: (p: Person) => void; onOpen?: (key: string) => void; live?: boolean; sides?: Sides; onlyChanges?: boolean; find?: string }
-/** Every permission as a table of locks: everyone side by side, or one person at a time on a phone. */
+/** Every lock as a table of locks: everyone side by side, or one person at a time on a phone. */
 export function PermissionChart({ model, person, onPerson, onOpen, live = false, sides = SIDES, onlyChanges = false, find = '' }: ChartProps) {
   const many = model.people.length > 3, width = useWidth(many), [all, setAll] = useState(false), q = find.trim().toLowerCase()
   const things = useMemo(() => (live ? model.things : ordered(model.things)).filter((t) => actsOf(t.kind).some((a: Act) => model.people.some((p) => t.cells[p]?.[a]))), [model, live])
@@ -54,11 +54,11 @@ export function PermissionChart({ model, person, onPerson, onOpen, live = false,
   const caption = `${sides[0]} beside ${sides[1]}`, one = useMemo(() => [who], [who])
   const table = (phone: boolean): ReactNode => phone
     ? <table className="chart"><caption className="sr">{WHO[who]}, {caption}</caption><thead><tr>{TABLE_ACTS.map((a) => <th key={a} scope="col">{VERB[a]}</th>)}</tr></thead><tbody>{shown.filter((t) => t.cells[who]).map((t) => <PhoneRow key={t.name + t.kind} t={t} people={one} {...row} />)}</tbody></table>
-    : <table className={`chart ${stick ? 'stick' : ''}`}><caption className="sr">Every permission, {caption}</caption><thead><tr><th scope="col"><span className="sr">Name</span></th>{model.people.map((p) => <th key={p} scope="colgroup" colSpan={4} className="gap">{WHO[p]}</th>)}</tr><tr><td />{model.people.map((p) => TABLE_ACTS.map((a, i) => <th key={p + a} scope="col" className={i ? undefined : 'gap'}>{VERB[a]}</th>))}</tr></thead><tbody>{shown.map((t) => <WideRow key={t.name + t.kind} t={t} people={model.people} {...row} />)}</tbody></table>
+    : <table className={`chart ${stick ? 'stick' : ''}`}><caption className="sr">Every lock, {caption}</caption><thead><tr><th scope="col"><span className="sr">Name</span></th>{model.people.map((p) => <th key={p} scope="colgroup" colSpan={4} className="gap">{WHO[p]}</th>)}</tr><tr><td />{model.people.map((p) => TABLE_ACTS.map((a, i) => <th key={p + a} scope="col" className={i ? undefined : 'gap'}>{VERB[a]}</th>))}</tr></thead><tbody>{shown.map((t) => <WideRow key={t.name + t.kind} t={t} people={model.people} {...row} />)}</tbody></table>
   return <div className={`sheet ${many ? 'many' : ''}`} id="chart">
     {width !== false && <div className="chart-d">{live ? table(false) : <Arrive className="wave">{table(false)}</Arrive>}</div>}
     {width !== true && <div className="chart-p"><PeopleTabs before="person" people={model.people} person={who} onChange={onPerson} label="Whose access to show" counts={(p) => changesFor(model, p)}>{table(true)}</PeopleTabs></div>}
-    {!rows.length && !live && <p className="chart-none soft" role="status">{q ? (things.some((t) => t.name.toLowerCase().includes(q)) ? 'Nothing with that name changed. Turn off “Changes only” to see it.' : 'No table has that name.') : 'Nothing changed. Every permission is the same.'}</p>}
+    {!rows.length && !live && <p className="chart-none soft" role="status">{q ? (things.some((t) => t.name.toLowerCase().includes(q)) ? 'Nothing with that name changed. Turn off “Changes only” to see it.' : 'No table has that name.') : 'Nothing changed. Every lock is the same.'}</p>}
     {rows.length > shown.length && <p className="chart-more"><TextButton onClick={() => setAll(true)}>Show {rows.length - shown.length} more</TextButton></p>}
     <Legend sides={sides} />
   </div>

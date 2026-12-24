@@ -51,7 +51,7 @@ export async function readRepo(address: string, { signal, onAuto, fresh, get = f
   }
   for (;;) {
     if (!online()) {
-      onAuto?.({ says: 'You are offline. We will read the repo as soon as you are back.', from: now(), until: null })
+      onAuto?.({ says: 'You are offline. We will read your app as soon as you are back.', from: now(), until: null })
       await whenOnline(signal)
       onAuto?.(null)
     }

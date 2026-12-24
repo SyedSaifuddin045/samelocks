@@ -33,9 +33,9 @@ export interface PostgresFacts {
   elsewhere: string[]
 }
 export type Problem =
-  /** No table has row rules, so the app's own code decides who gets in. */
+  /** No table has access rules, so the app's own code decides who gets in. */
   | 'no_rules'
-  /** The SQL turns row rules on, but for tables that did not load, often because they are made in another file. */
+  /** The SQL turns access rules on, but for tables that did not load, often because they are made in another file. */
   | 'not_loaded'
   /** Written for another database, such as MySQL. */
   | 'not_postgres'

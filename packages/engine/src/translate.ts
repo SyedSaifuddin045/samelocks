@@ -205,7 +205,7 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
     if (name.includes('.')) continue
     appendix.push([`revoke all on ${qualified(name)} from anon, authenticated;`, ...ROLES.flatMap((r) => grant(name, r, ['select']))].join('\n'))
     // Amplify keeps the choice when the view states one, either way.
-    if (!v.node.options?.some((o: Node) => o.DefElem.defname === 'security_invoker')) note(v, 'needs-you', `access through view ${name}`, 'On Supabase this view ignored row rules and showed every row. On Amplify it follows the rules of whoever is looking, so people may see fewer rows. If it was meant to be public, add a select policy to its table.')
+    if (!v.node.options?.some((o: Node) => o.DefElem.defname === 'security_invoker')) note(v, 'needs-you', `access through view ${name}`, 'On Supabase this view ignored access rules and showed every row. On Amplify it follows the rules of whoever is looking, so people may see fewer rows. If it was meant to be public, add a select policy to its table.')
   }
 
   // 5. Write the files.

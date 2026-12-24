@@ -35,7 +35,7 @@ describe.concurrent('the command line', () => {
   }, 30_000)
   it('explains each mistake, and never exits as if it passed', async () => {
     const at = project({ [M]: T })
-    for (const [args, says] of [[['chek'], 'no command'], [['change'], 'Name the new migration'], [['change', 'no.sql'], 'no file'], [['check', at, '--kind', 'mysql'], '--kind'], [['check', at, '--share'], '--share needs'], [['check', at, '--share', '--site', 'http://evil.example'], 'https://'], [['check', at, '--nope'], 'nope'], [['check', at, '--timeout', '-1'], ''], [['check', project({ 'a.txt': '' })], 'Nothing was tested'], [['check', project({ 'a.sql': 'create table t (id int);' })], 'no row rules']] as const) {
+    for (const [args, says] of [[['chek'], 'no command'], [['change'], 'Name the new migration'], [['change', 'no.sql'], 'no file'], [['check', at, '--kind', 'mysql'], '--kind'], [['check', at, '--share'], '--share needs'], [['check', at, '--share', '--site', 'http://evil.example'], 'https://'], [['check', at, '--nope'], 'nope'], [['check', at, '--timeout', '-1'], ''], [['check', project({ 'a.txt': '' })], 'Nothing was tested'], [['check', project({ 'a.sql': 'create table t (id int);' })], 'no access rules']] as const) {
       const r = await cli([...args]); expect([r.code, r.out], args.join(' ')).toEqual([4, '']); expect(r.err).toContain(says)
     }
     expect((await cli(['check', 'missing', '--json'])).json).toMatchObject({ status: 'not_checked', next: expect.stringContaining('Do not tell the user') })

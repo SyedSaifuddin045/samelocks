@@ -33,6 +33,16 @@ The engine can also report who can get in today, and test whether a new migratio
 
 The engine is designed to run in the visitor's browser, so checking an app needs no AWS account. AI agents and scripts can use it too, through one web request or a command line. See [agent access](docs/agent-access.md).
 
+## Three ways to show it your app
+
+| Way | What happens |
+|---|---|
+| GitHub link | We read the code of a public project. We never run it. |
+| Database link | Our server connects once to a public Postgres database, over an encrypted connection, and reads how it is set up. It never reads rows, and the link is never saved. |
+| Copy and paste | You run one read-only question in your own database and paste the answer. Nothing leaves your browser. |
+
+The last two see the database only, not the app's code. See [what was tested](docs/evidence/13-connect-a-database.md).
+
 ## Let your AI agent check it
 
 Give your agent this line, or keep it in `AGENTS.md` or `CLAUDE.md`. `SITE` is the address of the site.

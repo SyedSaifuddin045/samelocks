@@ -17,7 +17,7 @@ export function todaySummary({ things, complete, title, sample = false, postgres
     const byStranger = open.filter((t) => t.stranger.length), first = byStranger[0] ?? open[0]!, more = open.length > 1 ? ` ${cap(count(open.length - 1))} more ${open.length === 2 ? 'table is' : 'tables are'} unlocked too.` : ''
     if (postgres && byStranger.length) return { title: `Nothing protects your ${plain(first)}.`, line: `Any request can ${list(first.stranger)} every row. Only your app’s own code can hold people back.${more}${partly}` }
     if (byStranger.length) return { title: `Anyone can ${first.stranger.some((a) => a === 'change') ? 'change' : does(first.stranger)} your ${plain(first)}.`, line: `They do not even need to sign in.${staff || (sample ? ` This is ${title} as it is now, before any move.` : '')}${more}${partly}` }
-    return { title: `Anyone who signs up can ${first.other.includes('change') ? 'change' : does(first.other)} your ${plain(first)}.`, line: `Row rules were never turned on for it.${staff}${more}${partly}` }
+    return { title: `Anyone who signs up can ${first.other.includes('change') ? 'change' : does(first.other)} your ${plain(first)}.`, line: `Access rules were never turned on for it.${staff}${more}${partly}` }
   }
   if (raise.length) return { title: 'Anyone who signs up can become an admin.', line: `${raise[0]!.why}${partly}` }
   if (!complete) return { title: 'This list is not complete.', line: things.some((t) => t.untested.length) || !postgres ? 'Some of it could not be tested, so nothing here is called private.' : 'Nothing here is called private.' }

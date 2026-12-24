@@ -18,7 +18,7 @@ describe('an address, however it was typed', () => {
 describe('the address bar', () => {
   const back = (url: string) => readPlace(new URL(url, 'http://x').searchParams)
   it('holds all that is needed to run a check again', () => {
-    const place = { source: { kind: 'repo' as const, address: 'github.com/a/b/tree/dev' }, options: { accept: ['invoices', 'notes'], as: 'app_user', original: true }, view: 'today' as const, trying: false }
+    const place = { source: { kind: 'repo' as const, address: 'github.com/a/b/tree/dev' }, options: { accept: ['invoices', 'notes'], as: 'app_user', original: true }, view: 'today' as const, trying: false, slow: true }
     expect(back(checkUrl(place))).toEqual(place)
     expect(back(changeUrl({ source: { kind: 'sample', name: 'chat' }, trying: true }))).toMatchObject({ source: { kind: 'sample', name: 'chat' }, trying: true })
   })

@@ -43,8 +43,8 @@ export async function checkProject(files: SqlFile[], onCell?: (key: string, cell
     const errors = [...misnamed, ...w.errors], ids = new Set(Object.keys(project.userIds))
     const facts = await readFacts(w, ids), all = present(project.callables, facts)
     const s = await seed(w, ids), grid = await attackSeeded(w, s, all, onCell), now = today(facts, grid, all, !errors.length)
-    // Amplify turns row rules on by itself, so here someone turned them off.
-    const things = now.things.map((t) => (t.level === 'unlocked' ? { ...t, why: t.why.replace('Row rules were never turned on.', 'Row rules were turned off.') } : t))
+    // Amplify turns access rules on by itself, so here someone turned them off.
+    const things = now.things.map((t) => (t.level === 'unlocked' ? { ...t, why: t.why.replace('Access rules were never turned on.', 'Access rules were turned off.') } : t))
     const open = things.filter((t) => t.kind === 'table' && t.level === 'unlocked').flatMap((t) => {
       const owners = Object.keys(project.userIds).filter((k) => k.slice(0, k.lastIndexOf('.')) === t.name).map((k) => k.slice(t.name.length + 1))
       return owners.length === 1 ? [{ table: t.name, column: owners[0]!, sql: '', why: '' }] : []
@@ -80,11 +80,11 @@ export async function checkPostgres(files: SqlFile[], options: PostgresOptions =
     const things = now.things.map((t): Exposure => {
       const table = t.kind === 'table' ? tables.find((x) => x.name === t.name) : undefined, held = known.named.filter((n) => n.table === t.name).map((n) => n.column), group = held.find((c) => groups.has(`${t.name}.${c}`))
       const out = { ...t, why: alone ? t.why.replace('Signed-out visitors', 'Requests with no user').replaceAll('Anyone, even signed out,', 'Any request, even one with no user,').replaceAll('anyone, even signed out,', 'any request, even one with no user,').replace('Anyone who signs up', 'Any user').replace('Any signed-in user can', 'The rules let any user') : t.why }
-      if (t.level === 'unlocked') return { ...out, why: table?.on ? out.why.replace('Row rules were never turned on.', `Row rules are on, but they do not apply to the role your app connects as${facts.role === 'owner' ? ', because it owns the table and they are not forced' : ''}.`) : alone ? `${out.why} Only your app's own code can hold people back.` : out.why }
+      if (t.level === 'unlocked') return { ...out, why: table?.on ? out.why.replace('Access rules were never turned on.', `Access rules are on, but they do not apply to the role your app connects as${facts.role === 'owner' ? ', because it owns the table and they are not forced' : ''}.`) : alone ? `${out.why} Only your app's own code can hold people back.` : out.why }
       if (Object.entries(grid).some(([k, c]) => k.startsWith(`${t.name}.`) && c.detail.startsWith('infinite recursion'))) return { ...out, level: 'unknown', why: 'A rule here refers back to its own table, so Postgres refuses every request with an error.' }
       if ((t.level === 'private' || t.level === 'conditional') && t.kind === 'table' && nobody) return { ...out, level: 'unknown', why: NOBODY }
       if (t.level === 'private' && !(['select', 'insert', 'update', 'delete', 'call'] as const).some((a) => grid[`${t.name}.${a}.owner`]?.result === 'allow') && unknown.length) return { ...out, level: 'unknown', why: `Nobody got in, not even the owner. The rules may depend on a setting we do not know how to fill in: ${unknown.join(', ')}.` }
-      if (t.level === 'private' && table?.on && !table.forced && facts.roleFrom === 'assumed') return { ...out, level: 'conditional', why: `Strangers were kept out, but only if your app does not connect as the role that owns this table. Row rules do not hold back the owner unless they are forced.` }
+      if (t.level === 'private' && table?.on && !table.forced && facts.roleFrom === 'assumed') return { ...out, level: 'conditional', why: `Strangers were kept out, but only if your app does not connect as the role that owns this table. Access rules do not hold back the owner unless they are forced.` }
       if (t.level === 'private' && group) return { ...out, why: `Only people with the same ${group} got in. The database does not tell them apart from each other here.` }
       return out
     })
@@ -97,7 +97,7 @@ export async function checkPostgres(files: SqlFile[], options: PostgresOptions =
     const warnings = [
       ...(nobody ? [NOBODY] : []),
       ...(facts.roleFrom === 'assumed' ? [ASSUMED] : []),
-      ...(facts.grantsAssumed ? [`The SQL gives the role ${facts.role} no access to any table, so it must happen elsewhere, for example in your host's settings. We assumed full access, so only the row rules were tested.`] : []),
+      ...(facts.grantsAssumed ? [`The SQL gives the role ${facts.role} no access to any table, so it must happen elsewhere, for example in your host's settings. We assumed full access, so only the access rules were tested.`] : []),
       ...(facts.otherRoles.length ? [`We tried the role ${facts.role}. These can reach the tables too and were not tried: ${facts.otherRoles.join(', ')}.`] : []),
       ...(facts.elsewhere.length ? [`These tables are outside the public schema and were not tried: ${facts.elsewhere.join(', ')}.`] : []),
       ...(unknown.length ? [`Some rules read settings we do not understand, so we left them empty: ${unknown.join(', ')}.`] : []),

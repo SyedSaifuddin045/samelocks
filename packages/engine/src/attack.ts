@@ -227,7 +227,7 @@ async function probe(w: World, s: Prepared, plan: Plan, action: Action, person: 
     if (noUser(w, person, e)) return NO_USER
     // A rule may raise its own error when no user is set. A trigger can too, but not on a read.
     if (w.app && person === 'stranger' && action === 'select' && code === 'P0001') return NO_USER
-    // Postgres checks row rules before keys, so breaking a key means the rules had already let the row through.
+    // Postgres checks access rules before keys, so breaking a key means the rules had already let the row through.
     // A trigger can raise the same codes before the rules run, so the error must come from Postgres's own check.
     const { routine, where: context } = e as { routine?: string; where?: string }
     if (!context && /^(ri_ReportViolation|_bt_check_unique|ExecConstraints|ReportNotNullViolationError)$/.test(routine ?? '')) return { result: 'allow', detail: 'permitted, then stopped by a key', seen: 1 }

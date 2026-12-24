@@ -24,7 +24,7 @@ export function SharedResult({ receipt, day }: { receipt: (Receipt | LocalMove) 
     <Band stopped={c.outcome === 'looser'} labelledBy="say"><BandHead title={headline(model, receipt.passed)}><p>{nameOf(receipt.source)}, checked on {day}. <Rich text={line} /></p></BandHead>{c.keys}
       <div className="band-foot">{c.says}<Actions>{source ? <LinkButton turn href={checkUrl({ source })}>Run this check yourself</LinkButton> : <LinkButton turn href="/#own">Check your own app</LinkButton>}</Actions></div></Band>
     <RanBy receipt={receipt} />
-    <Section title="Every permission" intro="Select a lock to see what happened on each side." tools={c.chart.tools}><PermissionChart model={model} person={c.person} onPerson={c.setPerson} onOpen={c.setAt} {...c.chart} /></Section>
+    <Section title="Every lock" intro="Select a lock to see what happened on each side." tools={c.chart.tools}><PermissionChart model={model} person={c.person} onPerson={c.setPerson} onOpen={c.setAt} {...c.chart} /></Section>
     <SideSection title="Nothing lost"><div className="stack-s"><p>{featureCounts({ found: k.carried + k.changed + k['needs-you'] + k['could-not-read'], counts: k })}</p><p className="soft">This page holds no SQL and no code, so the details are not here.</p></div></SideSection>
     <PermissionDetail model={model} at={c.at} onMove={c.setAt} onClose={() => c.setAt(null)} />
   </>

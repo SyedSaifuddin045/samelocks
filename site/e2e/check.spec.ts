@@ -3,7 +3,7 @@ import { ADDRESS, REPOS, moved, refuse, serve } from './repos'
 
 const h1 = (page: Page) => page.locator('h1')
 const MATCH = /still match/
-const ask = async (page: Page, typed = ADDRESS) => { await page.goto('/'); await page.getByLabel('Your public GitHub repo').fill(typed); await page.getByRole('button', { name: 'Check this app' }).click() }
+const ask = async (page: Page, typed = ADDRESS) => { await page.goto('/'); await page.getByLabel('Link to your app on GitHub').fill(typed); await page.getByRole('button', { name: 'Check this app' }).click() }
 const never = async (page: Page) => { await expect(page.locator('main')).not.toContainText(MATCH) }
 
 test.describe('each kind of repo', () => {
@@ -19,8 +19,8 @@ test.describe('each kind of repo', () => {
   })
   test('Amplify', async ({ page }) => {
     await serve(page, REPOS.amplify); await ask(page)
-    await expect(h1(page)).toHaveText('Anyone can change your notes.'); await expect(page.locator('main')).toContainText('Add this as a new migration.'); await expect(page.locator('main')).toContainText('a change made by hand on the live backend does not show')
-    await never(page); await page.getByRole('link', { name: 'Try a change' }).click(); await page.getByRole('textbox', { name: 'Your migration' }).fill('create index on public.notes (author_id);'); await page.getByRole('button', { name: 'Test this change' }).click()
+    await expect(h1(page)).toHaveText('Anyone can change your notes.'); await expect(page.locator('main')).toContainText('Add this to your app as a new database change'); await expect(page.locator('main')).toContainText('a change made by hand on the live backend does not show')
+    await never(page); await page.getByRole('link', { name: 'Try a change' }).click(); await page.getByRole('textbox', { name: 'Your database change' }).fill('create index on public.notes (author_id);'); await page.getByRole('button', { name: 'Test this change' }).click()
     await expect(page.getByRole('heading', { name: 'Everything was tested and nobody new got in.' })).toBeVisible()
   })
   test('any other Postgres app, and the question about its role', async ({ page }) => {
@@ -42,7 +42,7 @@ test.describe('not a pass', () => {
   test('looser: no download anywhere, and the rules side by side', async ({ page }) => {
     await serve(page, REPOS.looser); await page.goto('/check?repo=someone/their-app'); await page.getByRole('button', { name: 'See every detail' }).click()
     await expect(page.locator('.band')).toContainText('an ordinary user can make themselves an admin'); await expect(page.locator('.band').getByRole('tab', { name: /Another user/ })).toHaveAttribute('aria-selected', 'true')
-    await expect(h1(page)).toHaveText('Someone can now make themselves an admin.'); await expect(page.locator('.band.stopped')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Do not use this translation' })).toBeVisible()
+    await expect(h1(page)).toHaveText('Someone can now make themselves an admin.'); await expect(page.locator('.band.stopped')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Do not use this version' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Take it' })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'What changed in the SQL' })).toHaveCount(0); await never(page)
     // The repo is private and no other place to report is set, so there is no link that leads nowhere.
     await expect(page.getByRole('link', { name: 'Report this' })).toHaveCount(0); await expect(page.locator('main')).not.toContainText('Reporting this'); await expect(page.locator('a[href*="github.com"]')).toHaveCount(0)
@@ -57,18 +57,18 @@ test.describe('not a pass', () => {
 })
 
 test.describe('an address that does not work', () => {
-  for (const [typed, says] of [['', 'Paste the address'], ['hello there', 'not a web address'], ['gitlab.com/a/b', 'not the address of a GitHub repo']] as const) test(`"${typed}"`, async ({ page }) => {
-    await ask(page, typed); const field = page.getByLabel('Your public GitHub repo')
+  for (const [typed, says] of [['', 'Paste the link to your app'], ['hello there', 'not a web address'], ['gitlab.com/a/b', 'not the address of a GitHub repo']] as const) test(`"${typed}"`, async ({ page }) => {
+    await ask(page, typed); const field = page.getByLabel('Link to your app on GitHub')
     await expect(page.getByRole('alert').filter({ hasText: says })).toBeVisible(); await expect(field).toBeFocused(); await expect(field).toHaveValue(typed); await expect(field).toHaveAttribute('aria-invalid', 'true')
   })
-  for (const [code, says] of [['not_found', 'private or does not exist'], ['too_large', 'too large'], ['no_migrations', 'not in the repo'], ['no_rules', 'no row rules'], ['not_postgres', 'MySQL'], ['no_database', 'no migrations']] as const) test(`${code}: said once, never tried again`, async ({ page }) => {
+  for (const [code, says] of [['not_found', 'private or does not exist'], ['too_large', 'too large'], ['no_migrations', 'does not include how your database is locked'], ['no_rules', 'no access rules'], ['not_postgres', 'MySQL'], ['no_database', 'no migrations']] as const) test(`${code}: said once, never tried again`, async ({ page }) => {
     let asked = 0; page.on('request', (r) => { if (r.url().includes('/api/repo')) asked++ })
     await refuse(page, code); await ask(page)
-    await expect(page.getByRole('alert').filter({ hasText: says })).toBeVisible(); await expect(page.locator('.trouble .drawing')).toBeVisible(); await expect(page.getByLabel('Your public GitHub repo')).toHaveValue(ADDRESS)
+    await expect(page.getByRole('alert').filter({ hasText: says })).toBeVisible(); await expect(page.locator('.trouble .drawing')).toBeVisible(); await expect(page.getByLabel('Link to your app on GitHub')).toHaveValue(ADDRESS)
     await page.waitForTimeout(2500); expect(asked).toBe(1); await expect(page.getByRole('link', { name: 'Check Chat' })).toBeVisible()
     if (code === 'no_migrations') await expect(page.locator('.trouble')).toContainText('supabase db pull')
   })
-  test('opened from a link, the same error stands on the page', async ({ page }) => { await refuse(page, 'not_found'); await page.goto('/check?repo=someone/their-app'); await expect(page.getByRole('alert').filter({ hasText: 'private' })).toBeVisible(); await expect(page.getByLabel('Your public GitHub repo')).toHaveValue(ADDRESS) })
+  test('opened from a link, the same error stands on the page', async ({ page }) => { await refuse(page, 'not_found'); await page.goto('/check?repo=someone/their-app'); await expect(page.getByRole('alert').filter({ hasText: 'private' })).toBeVisible(); await expect(page.getByLabel('Link to your app on GitHub')).toHaveValue(ADDRESS) })
 })
 
 test.describe('what the page puts right by itself', () => {
@@ -87,8 +87,8 @@ test.describe('what the page puts right by itself', () => {
     await page.clock.runFor(41_000); await expect(page.getByRole('alert').filter({ hasText: 'Too many requests' })).toBeVisible(); expect(n).toBe(2)
   })
   test('offline: waits, and carries on when back', async ({ page, context }) => {
-    await serve(page, REPOS.amplify); await page.goto('/'); await page.getByLabel('Your public GitHub repo').fill(ADDRESS); await context.setOffline(true); await page.getByRole('button', { name: 'Check this app' }).click()
-    await expect(page.getByText(/You are offline\. We will read the repo as soon as you are back/)).toBeVisible(); await context.setOffline(false); await expect(page).toHaveURL(/view=today/)
+    await serve(page, REPOS.amplify); await page.goto('/'); await page.getByLabel('Link to your app on GitHub').fill(ADDRESS); await context.setOffline(true); await page.getByRole('button', { name: 'Check this app' }).click()
+    await expect(page.getByText(/You are offline\. We will read your app as soon as you are back/)).toBeVisible(); await context.setOffline(false); await expect(page).toHaveURL(/view=today/)
   })
   test('a file of the check is missing once: loaded again', async ({ page }) => {
     let n = 0; await page.context().route('**/*.bin', (r) => (++n === 1 ? r.abort() : r.continue()))
@@ -108,7 +108,7 @@ test.describe('what the page puts right by itself', () => {
   test('a page from an older version: loaded again once, without a loop', async ({ page }) => {
     let loads = 0, old = false; page.on('request', (r) => { if (r.isNavigationRequest()) { loads++; old = false } }); await page.goto('/'); await page.waitForLoadState('networkidle'); old = true
     // The files that this page still wants are gone, as after a new deploy. A page loaded afresh gets the new ones.
-    await page.route('**/_next/static/chunks/**', (r) => (old ? r.fulfill({ status: 404, body: '' }) : r.continue())); await page.locator('#own').getByRole('link', { name: 'Check Crewboard' }).click()
+    await page.route('**/_next/static/chunks/**', (r) => (old ? r.fulfill({ status: 404, body: '' }) : r.continue())); await page.locator('#samples').getByRole('link', { name: 'Check Crewboard' }).click()
     await page.getByRole('button', { name: 'See every detail' }).click(); await expect(h1(page)).toHaveText(MATCH); expect(loads).toBeLessThan(4)
   })
 })
@@ -130,7 +130,7 @@ test.describe('the same repo again, after it changed', () => {
   const LOCKED = { ...REPOS.amplify, amplify: [{ path: 'migrations/20270101000000_notes.sql', sql: 'create table public.notes (id uuid primary key default gen_random_uuid(), author_id text not null, body text);\nalter table public.notes enable row level security;' }] }
   test('from the first page: the new result, not the old one', async ({ page }) => {
     await serve(page, REPOS.amplify); await ask(page); await expect(h1(page)).toHaveText('Anyone can change your notes.')
-    await serve(page, LOCKED); await page.getByRole('link', { name: /SameLocks/ }).first().click(); await page.getByLabel('Your public GitHub repo').fill(ADDRESS); await page.getByRole('button', { name: 'Check this app' }).click()
+    await serve(page, LOCKED); await page.getByRole('link', { name: /SameLocks/ }).first().click(); await page.getByLabel('Link to your app on GitHub').fill(ADDRESS); await page.getByRole('button', { name: 'Check this app' }).click()
     await expect(page).toHaveURL(/view=today/); await expect(page.getByRole('heading', { name: 'Every table, view and function' })).toBeVisible(); await expect(h1(page)).not.toHaveText('Anyone can change your notes.')
   })
   test('"Check again" reads a new copy, on both pages', async ({ page }) => {
@@ -147,10 +147,10 @@ test.describe('a sample, while offline', () => {
     await page.goto('/check?sample=crewboard'); await page.getByRole('button', { name: 'See every detail' }).waitFor(); await context.setOffline(true); await page.getByRole('button', { name: 'See every detail' }).click(); await expect(page).toHaveURL(/view=result/); await expect(page.getByRole('heading', { name: 'Take it' })).toBeVisible(); await page.goBack(); await expect(page).toHaveURL('/check?sample=crewboard')
   })
   test('waits, says so, and opens when back', async ({ page, context }) => {
-    await page.goto('/'); await page.waitForLoadState('networkidle'); await context.setOffline(true); await page.locator('#own').getByRole('link', { name: 'Check Chat' }).click(); const says = page.getByText('You are offline. We will open the sample as soon as you are back.')
+    await page.goto('/'); await page.waitForLoadState('networkidle'); await context.setOffline(true); await page.locator('#samples').getByRole('link', { name: 'Check Chat' }).click(); const says = page.getByText('You are offline. We will open the sample as soon as you are back.')
     await expect(says).toBeVisible(); await expect(page).toHaveURL('/')
     // The last one pressed is the one that opens.
-    await page.locator('#own').getByRole('link', { name: 'Check Team roles' }).click(); await expect(says).toHaveCount(1); await context.setOffline(false)
+    await page.locator('#samples').getByRole('link', { name: 'Check Team roles' }).click(); await expect(says).toHaveCount(1); await context.setOffline(false)
     await expect(page).toHaveURL('/check?sample=team-roles'); await page.getByRole('button', { name: 'See every detail' }).click(); await expect(h1(page)).toHaveText(MATCH)
   })
 })
@@ -171,7 +171,7 @@ test.describe('leaving, stopping and coming back', () => {
     await page.goto('/check?sample=crewboard&view=result&accept=invoices'); await expect(h1(page)).toHaveText(MATCH); const main = page.locator('main')
     await expect(main).toContainText('It now ships with this rule in use'); await expect(main).not.toContainText('It now ships locked'); await expect(page.getByRole('group', { name: 'The rule in use' })).toContainText('samelocks_owner_only'); await expect(page.getByRole('button', { name: /Use this rule/ })).toHaveCount(0)
   })
-  test('from one permission to the SQL of its table', async ({ page }) => {
+  test('from one lock to the SQL of its table', async ({ page }) => {
     await page.goto('/check?sample=crewboard&view=result'); await page.getByRole('heading', { name: 'Take it' }).waitFor(); await page.locator('#chart .cell:visible').first().click(); await page.getByRole('dialog').getByRole('link', { name: 'See the SQL for this table' }).click()
     const heading = page.locator('#changed h2'); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(heading).toBeFocused(); await page.waitForTimeout(400); await expect(heading).toBeInViewport()
   })

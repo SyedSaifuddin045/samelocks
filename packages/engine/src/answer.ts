@@ -169,7 +169,7 @@ async function change({ kind, files, change: later = [], connectsAs }: Ask): Pro
   const complete = !untested.length && Object.keys(cells).length > 0
   const status: Status = problems.length ? 'problems' : !complete ? 'incomplete' : review.length ? 'review' : 'clear'
   const answer = finish({ check: 'change', kind, status, complete, problems, review, untested, private: at('private').map((t) => t.name), errors: [], questions: [...openQuestion(things), ...(review.some((x) => x.what.startsWith('the role your app connects as')) ? [ROLE] : [])],
-    ...(status === 'clear' && { next: 'This migration can be applied as far as access goes.' }), ...(status === 'problems' && { next: 'Change the migration so these people are kept out, then check it again before applying it. A new table needs row rules turned on and a rule that ties each row to its owner.' }) })
+    ...(status === 'clear' && { next: 'This migration can be applied as far as access goes.' }), ...(status === 'problems' && { next: 'Change the migration so these people are kept out, then check it again before applying it. A new table needs access rules turned on and a rule that ties each row to its owner.' }) })
   return { answer, shared: { version: 2, check: 'change', kind, status, complete, things: things.map(slim), cells } }
 }
 function failed(kind: CheckKind, errors: Answer['errors']): { answer: Answer; shared: SharedCheck } {

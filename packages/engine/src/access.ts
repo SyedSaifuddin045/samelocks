@@ -8,7 +8,7 @@ export interface Access {
   tables: Record<string, Partial<Record<Role, Partial<Record<Privilege, true | string[]>>>>>
   /** By `name(types)`, exactly as the function was declared. */
   functions: Record<string, Role[]>
-  /** Tables with row rules on, and which actions some rule allows each role. */
+  /** Tables with access rules on, and which actions some rule allows each role. */
   rules: Record<string, { on: boolean } & Record<Role, Privilege[]>>
 }
 

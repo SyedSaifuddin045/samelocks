@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const LEAD = 'You moved your app to AWS. Do the locks still work?'
-export const ABOUT_SITE = 'See who can get into your app today. Then move it to AWS Amplify, and find out if anyone new gets in.'
+export const ABOUT_SITE = 'Free check for apps built on Supabase, Postgres or AWS Amplify. See who can get into your data today, then move to Amplify and find out if anyone new gets in.'
 /** The pages that search engines may list. Shared results are never among them. */
 export const PUBLIC_PAGES = ['/', '/check', '/change', '/agents', '/aws', '/how-we-know']
 // A page with words of its own does not get the picture in app/ by itself, so it is named here.

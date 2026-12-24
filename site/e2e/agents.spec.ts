@@ -34,7 +34,7 @@ test.describe('the page for agents', () => {
 test.describe('asking as an agent', () => {
   test('two tries, and the answers on the page are the ones the server gives', async ({ request, page }) => {
     for (const i of [0, 1]) { const r = await ask(request, { files, change: CHANGE(i), share: true }); expect(r).toMatchObject(recorded.tries[i]!.answer); expect(r.link).toMatch(/\/r\/[\w-]{12}$/); if (i) { await page.goto(r.link); await expect(page.locator(h1)).toHaveText('Everything was tested and nobody new got in.') } else { await page.goto(r.link); await expect(page.locator(h1)).toHaveText('This lets someone new in.'); await expect(page.locator('.band .k-l .key-label').first()).toHaveText('receipts'); await expect(page.locator('.band .k-l .key-looser')).toHaveCount(4) }
-      await expect(page.locator('main')).toContainText('Our server ran this check'); await expect(page.locator('main')).toContainText('63 permissions are the same') }
+      await expect(page.locator('main')).toContainText('Our server ran this check'); await expect(page.locator('main')).toContainText('63 locks are the same') }
     await page.getByRole('tab', { name: 'Owner' }).click(); await expect(page.locator('.band .k-l .key-looser')).toHaveCount(0)
   })
   test('who can get in now, as a page', async ({ request, page }) => {
@@ -51,7 +51,7 @@ test.describe('asking as an agent', () => {
   })
   test('a wrong request says how to put it right', async ({ request }) => { const r = await ask(request, { repository: 'x' }); expect(r).toMatchObject({ status: 'not_checked', code: 'bad_request', how: { fields: expect.anything() } }) })
 })
-test('the day’s share of reading repos is used up', async ({ page }) => {
+test('the day’s share of reading apps is used up', async ({ page }) => {
   await page.route('**/api/repo**', (r) => r.fulfill({ status: 429, json: { code: 'daily_limit', message: "Today's free checks on our server are used up." } })); await page.goto('/check?repo=someone/their-app')
-  await expect(page.locator('.trouble').first()).toContainText('Today’s share of reading repos is used up'); await expect(page.locator('.trouble').first()).toContainText('The samples need no download'); await expect(page.locator('.sample').first()).toBeVisible()
+  await expect(page.locator('.trouble').first()).toContainText('Today’s share of reading apps is used up'); await expect(page.locator('.trouble').first()).toContainText('The samples need no download'); await expect(page.locator('.sample').first()).toBeVisible()
 })

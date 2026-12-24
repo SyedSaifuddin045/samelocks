@@ -12,7 +12,7 @@ export async function loadSample(name: SampleName): Promise<Sample> {
 }
 /** The counts are checked against the engine by a test. */
 export const ABOUT: Record<SampleName, { does: string; result: string; about: string }> = {
-  crewboard: { does: 'Job tracking for a small contractor', result: '63 permissions. One table was open to everyone.', about: 'We left it open on purpose, to show what the check finds.' },
-  'team-roles': { does: 'Shared projects with an admin', result: '83 permissions, all the same.', about: '' },
-  chat: { does: 'Rooms, files and live updates', result: '36 permissions, all the same. 10 features need you.', about: '' },
+  crewboard: { does: 'Job tracking for a small contractor', result: '63 locks. One table was open to everyone.', about: 'We left it open on purpose, to show what the check finds.' },
+  'team-roles': { does: 'Shared projects with an admin', result: '83 locks, all the same.', about: '' },
+  chat: { does: 'Rooms, files and live updates', result: '36 locks, all the same. 10 features need you.', about: '' },
 }

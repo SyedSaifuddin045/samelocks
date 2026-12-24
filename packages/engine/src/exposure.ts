@@ -11,7 +11,7 @@ import { ACTIONS, PROMOTIONS, cellKey, type Action, type Callable, type Grid } f
  * in someone the rows did not show. Nothing is called private on the grid alone.
  */
 export type Level =
-  /** Row rules were never turned on, and strangers or any signed-in user get in. */
+  /** Access rules were never turned on, and strangers or any signed-in user get in. */
   | 'unlocked'
   /** An ordinary user can give themselves a powerful role here, such as admin. */
   | 'promotable'
@@ -96,7 +96,7 @@ export async function readFacts({ db, app }: World, userIds: Set<string>): Promi
   const roles = `(values ('anon', ${names.anon}), ('authenticated', ${names.authenticated})) r(label, role)`
   const rows = async <T,>(sql: string) => (await db.query<T>(sql)).rows
   const things = await rows<{ name: string; kind: string; locked: boolean }>(`select relname as name, relkind::text as kind,
-    -- Row rules never apply to a role that may skip them, nor to a table's own role unless forced.
+    -- Access rules never apply to a role that may skip them, nor to a table's own role unless forced.
     relrowsecurity and not (select rolbypassrls or rolsuper from pg_roles where rolname = ${names.authenticated}) and (relforcerowsecurity or not pg_has_role(${names.authenticated}, relowner, 'usage')) as locked
     from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm')`)
   const fns = await rows<{ name: string }>(`select distinct proname as name from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f' and prorettype <> 'trigger'::regtype and prorettype <> 'event_trigger'::regtype and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`)
@@ -168,12 +168,12 @@ export function expose(facts: Facts, grid: Grid, callables: Callable[], complete
     const set = (level: Level, why: string) => { e.level = level; e.why = why }
 
     if (kind === 'table') {
-      if (stranger.length && !facts.locked.has(name)) set('unlocked', `Row rules were never turned on. Anyone, even signed out, can ${list(stranger)} rows here.`)
-      else if (other.length && !facts.locked.has(name)) set('unlocked', `Row rules were never turned on. Anyone who signs up can ${list(other)} rows here.`)
+      if (stranger.length && !facts.locked.has(name)) set('unlocked', `Access rules were never turned on. Anyone, even signed out, can ${list(stranger)} rows here.`)
+      else if (other.length && !facts.locked.has(name)) set('unlocked', `Access rules were never turned on. Anyone who signs up can ${list(other)} rows here.`)
       else if (raises.length) set('promotable', `Any signed-in user can give themselves a powerful role by ${raises.join(' or ')} (${PROMOTIONS.map((a) => cell(a, 'other')).find((c) => c?.result === 'allow')!.detail}).${stranger.length || other.length ? ` ${stranger.length ? 'Signed-out visitors' : 'Other users'} can also ${list(stranger.length ? stranger : other)} rows.` : ''}`)
       else if (stranger.length) set('public', `A rule lets anyone, even signed out, ${list(stranger)} rows here. That is fine if it is meant to be public.`)
       else if (other.length) set('shared', `Anyone who signs up can ${list(other)} other people's rows here. That is fine if it is meant to be shared.`)
-      else if (untested.length) set('unknown', facts.locked.has(name) ? 'Some attempts could not be tested, so check this one by hand.' : 'Row rules are not holding anyone back here, and we could not test it, usually because it has no primary key. Treat it as open to anyone who has a grant.')
+      else if (untested.length) set('unknown', facts.locked.has(name) ? 'Some attempts could not be tested, so check this one by hand.' : 'Access rules are not holding anyone back here, and we could not test it, usually because it has no primary key. Treat it as open to anyone who has a grant.')
       else if (rules.length) set('conditional', `Our test users were kept out. These rules can let in people our test rows do not cover: ${rules.map((r) => `"${r}"`).join(', ')}.`)
       else if (seats.length > 1) set('conditional', `Strangers were kept out. Everyone named in ${list(seats)} can get in, so check that each of them should.`)
       else set('private', owner.length ? 'Only the owner got in.' : 'Nobody got in, not even the owner. If the app needs this table, it is missing a grant or a rule.')
