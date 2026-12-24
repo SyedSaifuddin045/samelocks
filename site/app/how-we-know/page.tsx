@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { Arrive } from '@/components/Arrive'
 import { REPO_URL, Shell } from '@/components/Shell'
 
 export const metadata: Metadata = { title: 'How we know', description: 'What we compared the browser check with, what matched, and what it cannot tell you.' }
@@ -18,7 +19,7 @@ export default function HowWeKnow() {
       <Fact figure="1 to 3 seconds">to open a sample and check it in full, in Chromium on a laptop.</Fact></div></section>
     <section><h2>We ran them on a real Postgres server too</h2><div className="rows"><Fact figure="3,836 of 3,836">permissions matched Postgres 16, across 54 public projects that are not Supabase or Amplify apps. Function calls were not compared.</Fact></div></section>
     <section><h2>We tried moving 41 public repos</h2>
-      <div className="repos" aria-hidden="true">{REPOS.flatMap(([look, n]) => Array.from({ length: n }, (_, i) => <i key={look + i} className={look} />))}</div>
+      <Arrive><div className="repos" aria-hidden="true">{REPOS.flatMap(([look, n]) => Array.from({ length: n }, (_, i) => ({ look, key: look + i }))).map(({ look, key }, i) => <i key={key} className={look} style={{ transitionDelay: `${i * 18}ms` }} />)}</div></Arrive>
       <ul className="repos-key">{REPOS.map(([look, n, says]) => <li key={look}><i className={look} />{n} {says}</li>)}</ul>
       <p>Most of the others were blocked because their own SQL does not load from scratch, or because some permissions could not be tested.</p><p><strong>We saw no false pass, but we have no answer key to prove there are none.</strong></p></section>
     <section><h2>What this cannot tell you</h2><ul className="rows"><li>The check passes in Safari’s engine, WebKit, and in phone-sized windows, but Safari itself and real phones are untested.</li><li>Files, live updates and Edge Functions are listed, not attacked.</li><li>Our test rows are fixed. A rule that lets people in only for certain rows is reported for you to read.</li><li>Whether open access is a mistake. A public blog should be public. You decide.</li></ul></section>

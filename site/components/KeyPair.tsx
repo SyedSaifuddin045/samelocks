@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
+'use client'
+import { useState, type ReactNode } from 'react'
 import type { Person } from '@samelocks/engine/types'
+import { useGlide } from '@/lib/hooks'
 import { cutsFor, type Cut, type Model } from '@/lib/model'
 import { WHO, type Half } from '@/lib/words'
 
-interface Drawn { cuts: Cut[]; tag?: string; small?: boolean; names?: [string, string]; settled?: boolean; /** Metal falls out of each new cut. */ live?: boolean }
+interface Drawn { cuts: Cut[]; tag?: string; small?: boolean; names?: [string, string]; settled?: boolean; /** Metal falls out of each new cut. */ live?: boolean; /** The keys are cut and brought together as the page opens. */ intro?: boolean; /** The thing someone points at. */ hot?: string | null; onHot?: (thing: string | null) => void; onPick?: (thing: string) => void }
 
 /** Every measure of a key. The phone drawing is its own shape, not a shrunken one. */
 function measure(cuts: Cut[], small: boolean) {
@@ -23,10 +25,10 @@ function measure(cuts: Cut[], small: boolean) {
 }
 type M = ReturnType<typeof measure>
 
-function blade({ x0, H, D, R: _, at, step, i0, i1, end, W, S, dist }: M, halves: Half[], lower: boolean) {
+function blade({ x0, H, D, R: _, at, step, i0, i1, end, W, S, dist }: M, depth: number[], lower: boolean) {
   const dir = lower ? 1 : -1, y = lower ? dist : H, back = lower ? dist + H : 0
   let d = `M${x0} ${y}`
-  halves.forEach((r, i) => { if (r === 'allow') d += `H${at[i]! + i0}L${at[i]! + i1} ${y + dir * D}H${at[i]! + step - i1}L${at[i]! + step - i0} ${y}` })
+  depth.forEach((by, i) => { if (by > 0) { const x = at[i]!, low = (y + dir * D * by).toFixed(1); d += `H${x + i0}L${x + i1} ${low}H${x + step - i1}L${x + step - i0} ${y}` } })
   return `${d}H${end}L${W} ${back - dir * H * 0.3}L${W - (S ? 5 : 10)} ${back}H${x0}Z`
 }
 function Head({ m, lower, label }: { m: M; lower: boolean; label: string }) {
@@ -40,7 +42,7 @@ function Head({ m, lower, label }: { m: M; lower: boolean; label: string }) {
     <text className={`key-name ${S ? 's' : ''}`} x={x0 + (S ? 12 : 20)} y={S ? (lower ? dist + H - 6 : 15) : cy + 6}>{label}</text>
   </>
 }
-function Marks({ m, cuts, lower, live }: { m: M; cuts: Cut[]; lower: boolean; live: boolean }) {
+function Marks({ m, cuts, lower, live, intro }: { m: M; cuts: Cut[]; lower: boolean; live: boolean; intro: boolean }) {
   const { S, H, D, at, i0, i1, step, dist } = m, fresh = live ? 'fresh' : ''
   return cuts.map((c, i) => {
     const a = at[i]!, r = lower ? c.after : c.before, whole = ![c.before, c.after].some((x) => x === 'untested' || x === 'pending'), looser = c.verdict === 'looser' || (c.before === 'deny' && c.after === 'allow')
@@ -49,50 +51,66 @@ function Marks({ m, cuts, lower, live }: { m: M; cuts: Cut[]; lower: boolean; li
     if (lower && whole && looser) return <path key={i} className={`key-looser ${fresh}`} d={`M${a + i0} ${dist}L${a + i1} ${dist + D}H${a + step - i1}L${a + step - i0} ${dist}Z`} />
     if (lower && whole && c.before !== c.after) return <path key={i} className={`key-stricter ${fresh}`} d={`M${a + i0 + 1} ${dist + 2}L${a + i1 + 1} ${dist + D}H${a + step - i1 - 1}L${a + step - i0 - 1} ${dist + 2}Z`} />
     const y = lower ? dist : H, dir = lower ? 1 : -1
-    return live && r === 'allow' ? <path key={i} className={`key-chip ${lower ? 'up' : ''}`} d={`M${a + i0} ${y}L${a + i1} ${y + dir * D}H${a + step - i1}L${a + step - i0} ${y}Z`} /> : null
+    return (live || intro) && r === 'allow' ? <path key={i} className={`key-chip ${lower ? 'up' : ''}`} {...(intro && { style: { animationDelay: `${350 + i * 60 + (lower ? 120 : 0)}ms` } })} d={`M${a + i0} ${y}L${a + i1} ${y + dir * D}H${a + step - i1}L${a + step - i0} ${y}Z`} /> : null
   })
 }
 /** Names between the keys. On a phone they sit on two rows, and each stops before the next. */
-function Lane({ m, cuts }: { m: M; cuts: Cut[] }) {
+function Lane({ m, cuts, hot }: { m: M; cuts: Cut[]; hot: string | null }) {
   const { S, at, H, LANE, step, end, many } = m, starts = cuts.flatMap((c, i) => (i === 0 || cuts[i - 1]!.thing !== c.thing ? [{ name: c.thing, x: at[i]! }] : []))
   const short = (s: string, room: number, least = 1) => (s.length > room ? `${s.slice(0, Math.max(least, room - 1))}…` : s)
-  if (!S) return starts.map(({ name, x }) => { const n = many.get(name)!; return <text key={name} className="key-label" x={n === 1 ? x + step / 2 : x + 3} y={H + LANE / 2 + 5} {...(n === 1 && { textAnchor: 'middle' as const })}>{n > 1 ? short(name, Math.floor((n * step - 12) / 8.2)) : short(name, Math.floor((step + 56) / 8.2))}</text> })
+  const look = (name: string) => (hot === null ? '' : hot === name ? 'hot' : 'dim')
+  if (!S) return starts.map(({ name, x }) => { const n = many.get(name)!; return <text key={name} className={`key-label ${look(name)}`} x={n === 1 ? x + step / 2 : x + 3} y={H + LANE / 2 + 5} {...(n === 1 && { textAnchor: 'middle' as const })}>{n > 1 ? short(name, Math.floor((n * step - 12) / 8.2)) : short(name, Math.floor((step + 56) / 8.2))}</text> })
   const next = [end + 6, end + 6]
   return starts.map((s, g) => ({ ...s, g })).reverse().map(({ name, x: at0, g }) => {
     const row = g % 2, from = at0 + 1, most = Math.max(4, Math.floor((next[row]! - 6 - from) / 6.7))
     const x = name.length <= most ? from : g >= starts.length - 2 ? Math.max(from - 60, end - 6.7 * name.length) : from, room = Math.floor((next[row]! - 6 - x) / 6.7 + 0.01)
     next[row] = x
-    return <text key={name} className="key-label s" x={x.toFixed(1)} y={H + (row ? 33 : 17)}>{short(name, room, 3)}</text>
+    return <text key={name} className={`key-label s ${look(name)}`} x={x.toFixed(1)} y={H + (row ? 33 : 17)}>{short(name, room, 3)}</text>
   })
 }
-const Tag = ({ y, x, text }: { y: number; x: number; text: string }) => <>
+/** Pointing at a name, or at its cuts, picks that thing out. The chart says the same to a keyboard or a screen reader. */
+function Places({ m, cuts, single, hot, onHot, onPick }: { m: M; cuts: Cut[]; single?: boolean; hot: string | null; onHot: (thing: string | null) => void; onPick?: ((thing: string) => void) | undefined }) {
+  const { S, at, step, H, D, LANE, dist, end } = m, groups = cuts.flatMap((c, i) => (i === 0 || cuts[i - 1]!.thing !== c.thing ? [{ name: c.thing, i }] : []))
+  return groups.map(({ name, i }, g) => {
+    const last = groups[g + 1], from = at[i]! - (S ? 3 : 6), to = last ? at[last.i]! - (S ? 3 : 6) : end, top = H - D - 4, low = single ? H + (S ? 38 : LANE - 14) : dist + D + 4, wide = ((last?.i ?? cuts.length) - i) * step + (S ? 6 : 12)
+    return <g key={name}><rect className={`key-spot ${hot === name ? 'on' : ''}`} x={from} y={H} width={wide} height={single ? low - H : dist - H} />
+      <rect className={`key-place ${onPick ? 'pick' : ''}`} x={from} y={top} width={to - from} height={low - top} onPointerEnter={() => onHot(name)} onPointerLeave={(e) => { if (e.pointerType === 'mouse') onHot(null) }} onClick={() => { onHot(name); onPick?.(name) }} /></g>
+  })
+}
+const Tag = ({ y, x, text }: { y: number; x: number; text: string }) => <g transform={`translate(${x + 6} ${y})`}><g className="key-sway"><g transform={`translate(${-x - 6} ${-y})`}>
   <path className="key-tag" fillRule="evenodd" d={`M4 ${y - 21}H${x}L${x + 14} ${y - 9}V${y + 9}L${x} ${y + 21}H4Q0 ${y + 21} 0 ${y + 17}V${y - 17}Q0 ${y - 21} 4 ${y - 21}ZM${x - 5} ${y}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z`} />
   <text className="key-owner" x={(x - 6) / 2 + 1} y={y + 5} textAnchor="middle">{text}</text>
-</>
+</g></g></g>
 
+const waiting = (cuts: Cut[]) => cuts.length > 0 && cuts.every((c) => c.before === 'pending')
 /** Two keys on one ring: the original above, Amplify below, cut edges facing. */
-export function KeyPair({ cuts, tag = '', small = false, names = ['Original', 'Amplify'], settled = false, live = false }: Drawn) {
+export function KeyPair({ cuts, tag = '', small = false, names = ['Original', 'Amplify'], settled = false, live = false, intro = false, hot = null, onHot, onPick }: Drawn) {
+  const upper = useGlide(cuts.map((c) => (c.before === 'allow' ? 1 : 0)), !live), lower = useGlide(cuts.map((c) => (c.after === 'allow' ? 1 : 0)), !live)
   const m = measure(cuts, small), { S, hx, dist, H, R, W, top } = m, mid = dist / 2 + H / 2, rr = dist / 2, rx = S ? 14 : 52, jam = cuts.some((c) => c.verdict === 'looser')
-  return <svg className={`key-pair ${settled ? 'settled' : ''} ${jam ? 'jam' : ''}`} viewBox={`0 ${top} ${W} ${dist + 2 * R + 4}`} aria-hidden="true">
-    <g className="key-top"><path className="key-metal" d={blade(m, cuts.map((c) => c.before), false)} /><Head m={m} lower={false} label={names[0]} /><Marks m={m} cuts={cuts} lower={false} live={live} /></g>
-    <g className="key-bottom"><path className="key-metal" d={blade(m, cuts.map((c) => c.after), true)} /><Head m={m} lower label={names[1]} /><Marks m={m} cuts={cuts} lower live={live} /></g>
+  return <svg className={`key-pair ${settled ? 'settled' : ''} ${jam ? 'jam' : ''} ${intro ? 'intro' : ''} ${hot === null ? '' : 'apart'} ${waiting(cuts) ? 'waits' : ''}`} viewBox={`0 ${top} ${W} ${dist + 2 * R + 4}`} aria-hidden="true">
+    <g className="key-top"><path className="key-metal" d={blade(m, upper, false)} /><Head m={m} lower={false} label={names[0]} /><Marks m={m} cuts={cuts} lower={false} live={live} intro={intro} /></g>
+    <g className="key-bottom"><path className="key-metal" d={blade(m, lower, true)} /><Head m={m} lower label={names[1]} /><Marks m={m} cuts={cuts} lower live={live} intro={intro} /></g>
     {!S && tag && <Tag y={mid} x={hx - rx - 1} text={tag} />}
     <path className={`key-ring ${S ? 's' : ''}`} d={`M${hx} ${mid - rr}C${hx - rx * 1.35} ${mid - rr} ${hx - rx * 1.35} ${mid + rr} ${hx} ${mid + rr}`} />
-    <Lane m={m} cuts={cuts} />
+    <Lane m={m} cuts={cuts} hot={hot} />
+    {onHot && <Places m={m} cuts={cuts} hot={hot} onHot={onHot} onPick={onPick} />}
   </svg>
 }
 /** One key, for an app as it is today. */
-export function KeySingle({ cuts, tag = '', small = false, names = ['Today', ''], live = false }: Drawn) {
-  const m = measure(cuts, small), { S, hx, H, W, top } = m, q = S ? 9 : 30
-  return <svg className="key-pair" viewBox={`0 ${top} ${W} ${(S ? 80 : 92) - top}`} aria-hidden="true">
-    <path className="key-metal" d={blade(m, cuts.map((c) => c.before), false)} /><Head m={m} lower={false} label={names[0]} /><Marks m={m} cuts={cuts} lower={false} live={live} />
+export function KeySingle({ cuts, tag = '', small = false, names = ['Today', ''], live = false, hot = null, onHot, onPick }: Drawn) {
+  const depth = useGlide(cuts.map((c) => (c.before === 'allow' ? 1 : 0)), !live), m = measure(cuts, small), { S, hx, H, W, top } = m, q = S ? 9 : 30
+  return <svg className={`key-pair ${waiting(cuts) ? 'waits' : ''}`} viewBox={`0 ${top} ${W} ${(S ? 80 : 92) - top}`} aria-hidden="true">
+    <path className="key-metal" d={blade(m, depth, false)} /><Head m={m} lower={false} label={names[0]} /><Marks m={m} cuts={cuts} lower={false} live={live} intro={false} />
     {!S && tag && <Tag y={H / 2} x={hx - 2 * q} text={tag} />}
     {!S && <circle className="key-ring" cx={hx - q} cy={H / 2} r={q} />}
-    <Lane m={m} cuts={cuts} />
+    <Lane m={m} cuts={cuts} hot={hot} />
+    {onHot && <Places m={m} cuts={cuts} single hot={hot} onHot={onHot} onPick={onPick} />}
   </svg>
 }
 /** Draws one person's keys at both sizes. The stylesheet shows the one that fits. */
-export function Keys({ model, person, single = false, keep = false, ...rest }: { model: Model; person: Person; single?: boolean; /** Leaves the order alone while results arrive. */ keep?: boolean } & Omit<Drawn, 'cuts' | 'tag' | 'small'>): ReactNode {
+export function Keys({ model, person, single = false, keep = false, onHot, ...rest }: { model: Model; person: Person; single?: boolean; /** Leaves the order alone while results arrive. */ keep?: boolean } & Omit<Drawn, 'cuts' | 'tag' | 'small' | 'hot'>): ReactNode {
+  const [at, setAt] = useState<string | null>(null)
   const cuts = cutsFor(model, person, { opens: single, keep }), Key = single ? KeySingle : KeyPair
-  return <><div className="k-l"><Key cuts={cuts} tag={WHO[person]} {...rest} /></div><div className="k-s"><Key cuts={cuts} small {...rest} /></div></>
+  const hot = !rest.live && cuts.some((c) => c.thing === at) ? at : null, on = { ...rest, hot, ...(!rest.live && !waiting(cuts) && { onHot: (t: string | null) => { setAt(t); onHot?.(t) } }) }
+  return <><div className="k-l"><Key cuts={cuts} tag={WHO[person]} {...on} /></div><div className="k-s"><Key cuts={cuts} small {...on} /></div></>
 }

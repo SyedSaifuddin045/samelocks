@@ -8,6 +8,7 @@ import { Checklist, featureCounts } from '@/components/Checklist'
 import { CodeBlock } from '@/components/CodeBlock'
 import { ErrorPanel } from '@/components/ErrorPanel'
 import { QuietList } from '@/components/ExposureList'
+import { placesOn, roomFor } from '@/components/HeroKeys'
 import { Keys } from '@/components/KeyPair'
 import { Lock } from '@/components/Lock'
 import { LoadErrors } from '@/components/LoadErrors'
@@ -18,6 +19,7 @@ import { Band, BandHead, Card, LinkRow, LinkRows, Notice, Section, SideSection }
 import { ShareDialog } from '@/components/ShareDialog'
 import { REPO_URL } from '@/components/Shell'
 import { SqlChanges } from '@/components/SqlChanges'
+import { Swap } from '@/components/Swap'
 import { PeopleTabs } from '@/components/Tabs'
 import { compareFiles } from '@/lib/diff'
 import { contents, download } from '@/lib/download'
@@ -38,9 +40,12 @@ export const summaryOf = (run: Pick<Run, 'report'>, m: Model) => summary(m, !!ru
 
 /** The keys and the chart for a comparison. The shared page and the live check use it too. */
 export function useComparison(model: Model, passed: boolean) {
-  const [person, setPerson] = useState<Person>(() => firstPerson(model)), [at, setAt] = useState<string | null>(null), chart = useChartTools(model)
-  const keys = <PeopleTabs people={model.people} person={person} onChange={setPerson} label="Whose key to show" counts={(p) => changesFor(model, p)}><Keys model={model} person={person} settled /></PeopleTabs>
-  return { person, setPerson, at, setAt, chart, keys, outcome: outcomeOf(model, passed) }
+  const [person, setPerson] = useState<Person>(() => firstPerson(model)), [at, setAt] = useState<string | null>(null), [hot, setHot] = useState<string | null>(null), chart = useChartTools(model)
+  // Opens the first thing that changed there, or else the first one that opens.
+  const pick = (thing: string) => { const all = model.all.filter((p) => p.person === person && p.thing === thing && !isWay(p.act)), p = all.find((x) => x.verdict !== 'same') ?? all.find((x) => x.before === 'allow') ?? all[0]; if (p) setAt(p.key) }
+  const keys = <PeopleTabs people={model.people} person={person} onChange={(p) => { setHot(null); setPerson(p) }} label="Whose key to show" counts={(p) => changesFor(model, p)}><Keys model={model} person={person} settled onHot={setHot} onPick={pick} /></PeopleTabs>
+  const says = <Swap at={hot} others={placesOn(model, person)} room={roomFor(model)}>{model.all.length > 0 && explain(model, person)}</Swap>
+  return { person, setPerson, at, setAt, chart, keys, says, outcome: outcomeOf(model, passed) }
 }
 
 function Gained({ report, onOther }: { report: FullReport; onOther: ReactNode }) {
@@ -94,7 +99,7 @@ export function Result({ run, onAccept, onAgain, onOther, recordedOn }: { run: R
     <Band stopped={outcome === 'looser'} labelledBy="say">
       <BandHead title={headline(model, report.passed)}><p>{recordedOn && <>Recorded on {recordedOn}. </>}<Rich text={summaryOf(run, model)} />{accepted.length > 0 && <Rich text={` This uses the suggested rule for ${names(accepted)}.`} />}</p></BandHead>
       {model.all.length > 0 && c.keys}
-      <div className="band-foot"><p aria-live="polite">{model.all.length > 0 && explain(model, c.person)}</p><Actions>{outcome === 'looser' ? <LinkButton href="#fix">Compare the rules</LinkButton> : <>{zip}{!recordedOn && model.all.length > 0 && <Button line onClick={() => setSharing(true)}>Share this result</Button>}</>}</Actions></div>
+      <div className="band-foot">{c.says}<Actions>{outcome === 'looser' ? <LinkButton href="#fix">Compare the rules</LinkButton> : <>{zip}{!recordedOn && model.all.length > 0 && <Button line onClick={() => setSharing(true)}>Share this result</Button>}</>}</Actions></div>
     </Band>
     {failed && <section className="wrap sec near"><ErrorPanel look="boxed" trouble={{ what: 'The zip could not be made.', fix: 'Your result is still here. Try again, or run the check again.', drawing: 'broken' }}><Button onClick={take}>Try again</Button></ErrorPanel></section>}
     {skipped > 0 && <section className="wrap sec near"><Notice><p><strong>{skipped === 1 ? '1 file was too large to read, so it was not checked.' : `${skipped} files were too large to read, so they were not checked.`}</strong> {skipped === 1 ? 'Its' : 'Their'} features are missing from “Nothing lost”.</p></Notice></section>}

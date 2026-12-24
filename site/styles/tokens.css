@@ -64,6 +64,10 @@
   --quick: 140ms;
   --slow: 320ms;
   --ease: cubic-bezier(0.3, 0, 0.1, 1);
+  /* Goes a little too far and comes back, like metal meeting metal. */
+  --snap: cubic-bezier(0.3, 1.7, 0.5, 1);
+  --glint: rgb(255 255 255 / 0.35);
+  --raise: 0 6px 18px rgb(16 41 45 / 0.14);
 }
 @media (max-width: 1000px) {
   :root { --section: 46px; }

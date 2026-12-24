@@ -5,6 +5,7 @@ import type { Person } from '@samelocks/engine/types'
 import { Boundary } from '@/components/Boundary'
 import { Actions, Button, LinkButton } from '@/components/Button'
 import { ErrorDrawing } from '@/components/ErrorPanel'
+import { Probing } from '@/components/Probing'
 import { PermissionChart, type Sides } from '@/components/PermissionChart'
 import { PermissionDetail } from '@/components/PermissionDetail'
 import { Rich } from '@/components/Rich'
@@ -36,10 +37,11 @@ export function LivePage() {
   return <Shell here="Crewboard on AWS" nav={<Link href={`${CHECK}&view=result`}>Back to the result</Link>}><Boundary>
     <Band stopped={!!says?.open && !running && !problem && state?.state !== 'failed'} labelledBy="say"><BandHead title={title}><p><Rich text={line} /></p></BandHead>
       {broken && !last && <div className="band-body on-band"><ErrorDrawing name={problem === 'unavailable' ? 'missing' : 'broken'} /></div>}
+      {running && !model && <div className="band-body on-band"><Probing /></div>}
       {running ? last && <p className="gap-s">Below is the last run, from {on}.</p> : !problem && facts}
       <p className="sr" role="status">{state || problem ? title : ''}</p>
       <div className="push"><Actions>{below}</Actions></div></Band>
-    {model && <Section title="What we expected, and what AWS did" intro="Tables only. Two ordinary accounts and no admin access."><PermissionChart model={model} person={person} onPerson={setPerson} onOpen={setAt} sides={SIDES} /></Section>}
+    {model && <Section title="What we expected, and what AWS did" intro="Tables only. Two ordinary accounts and no admin access."><div className={running ? 'probing' : ''}><PermissionChart model={model} person={person} onPerson={setPerson} onOpen={setAt} sides={SIDES} /></div></Section>}
     {model && <PermissionDetail model={model} at={at} onMove={setAt} onClose={() => setAt(null)} sides={SIDES} explain={explain} />}
   </Boundary></Shell>
 }

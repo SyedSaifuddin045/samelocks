@@ -10,6 +10,7 @@ import '@/styles/controls.css'
 import '@/styles/keys.css'
 import '@/styles/layout.css'
 import '@/styles/results.css'
+import '@/styles/motion.css'
 
 const ui = localFont({ src: './fonts/special-gothic-latin-wdth-normal.woff2', variable: '--font-ui', weight: '400 700', declarations: [{ prop: 'font-stretch', value: '75% 125%' }], fallback: ['system-ui', 'sans-serif'] })
 const statement = localFont({ src: './fonts/special-gothic-expanded-one-latin-400-normal.woff2', variable: '--font-statement', weight: '400' })

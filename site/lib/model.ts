@@ -88,6 +88,14 @@ export function explain(m: Model, person: Person): string {
   const open = mine.filter((p) => p.after === 'allow').length
   return open ? `The two keys match. ${cap(who)} gets into the same ${open} of ${mine.length} places on both.` : `Both keys are blank. ${cap(who)} opens nothing on either side.`
 }
+/** What one person gets from one thing, for the place on the key someone points at. */
+export function placeOn(m: Model, person: Person, thing: string, single = false): string {
+  const mine = m.all.filter((p) => p.person === person && p.thing === thing && !isWay(p.act)).sort((a, b) => place(a.act) - place(b.act)), who = ONE[person]
+  const can = (side: 'before' | 'after') => { const all = mine.filter((p) => p[side] === 'allow'); return all.length ? `can ${list(all.map((p) => DOES[p.act]))} ${thing}` : `gets nothing from ${thing}` }
+  const un = mine.some((p) => p.before === 'untested' || p.after === 'untested') ? ' Part of it was not tested.' : ''
+  if (single) return `${cap(who)} ${can('before')}.${un}`
+  return can('before') === can('after') ? `${cap(who)} ${can('before')}, on both sides.${un}` : `In the original, ${who} ${can('before')}. On Amplify, ${who} ${can('after')}.${un}`
+}
 /** The same, when there is only one key. */
 export function reach(m: Model, person: Person): string {
   const mine = mineOf(m, person), who = cap(ONE[person]), open = mine.filter((p) => p.before === 'allow'), un = mine.filter((p) => p.before === 'untested').length

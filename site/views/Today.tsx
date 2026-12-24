@@ -9,12 +9,14 @@ import { ErrorDrawing } from '@/components/ErrorPanel'
 import { ExposureList } from '@/components/ExposureList'
 import { Select } from '@/components/Field'
 import { FixCard } from '@/components/FixCard'
+import { placesOn } from '@/components/HeroKeys'
 import { Keys } from '@/components/KeyPair'
 import { LoadBar } from '@/components/LoadBar'
 import { LoadErrors } from '@/components/LoadErrors'
 import { Name, Rich } from '@/components/Rich'
 import { Band, BandHead, Card, LinkRow, LinkRows, Notice, Section, SideSection } from '@/components/Section'
 import { Busy } from '@/components/Spinner'
+import { Swap } from '@/components/Swap'
 import { PeopleTabs } from '@/components/Tabs'
 import { buildModel, fromGrid, reach, readKey } from '@/lib/model'
 import { stop, type Run } from '@/lib/session'
@@ -49,7 +51,7 @@ function Role({ report, onRole, now }: { report: PostgresReport; onRole: (role: 
 export function Today({ run, onCompare, onRole, onAgain, onOther }: { run: Run; onCompare: () => void; onRole: (role: string | null) => void; onAgain: () => void; onOther: () => void }) {
   const today = run.today!, pg = run.route === 'postgres' ? (run.project as PostgresReport | null) : null, title = titleOf(run.source), again = run.source.kind === 'repo' ? onAgain : undefined
   const source = run.cells.source, model = useMemo(() => { const m = fromGrid(run.project?.grid ?? run.report?.source ?? Object.fromEntries(source.filter(([k]) => readKey(k).person !== 'admin'))); return m }, [run.project, run.report === null, source])
-  const [person, setPerson] = useState<Person>('stranger')
+  const [person, setPerson] = useState<Person>('stranger'), [hot, setHot] = useState<string | null>(null)
   const errors = run.project?.errors ?? run.report?.errors.source ?? [], misnamed = errors.filter((e) => e.line === 0 && /refuses this file name/.test(e.message)), rest = errors.filter((e) => !misnamed.includes(e))
   if (pg?.problem) return <><Band labelledBy="say"><BandHead title="Nothing was tested."><p>This is not a pass. {pg.problem.why}</p></BandHead><div className="push"><Actions><Button onClick={onOther}>Check another app</Button></Actions></div></Band>
     <SideSection title="What to do"><Card className="fix"><div className="drawing-row"><ErrorDrawing name={pg.problem.kind === 'not_postgres' ? 'other-lock' : pg.problem.kind === 'no_rules' ? 'no-lock' : 'torn'} /></div>
@@ -60,7 +62,7 @@ export function Today({ run, onCompare, onRole, onAgain, onOther }: { run: Run; 
   const where = run.route === 'supabase' ? 'You can fix this in Supabase today, whether or not you move.' : run.route === 'amplify' ? 'Add this as a new migration.' : 'Run this on your database, or add it as a migration.'
   return <>
     <Band labelledBy="say"><BandHead title={h1}><p><Rich text={line} /></p></BandHead>
-      {model.all.length > 0 && <PeopleTabs people={OUTSIDERS} person={person} onChange={setPerson} label="Whose key to show"><Keys model={model} person={person} single /><p className="push" aria-live="polite">{reach(model, person)}</p></PeopleTabs>}</Band>
+      {model.all.length > 0 && <PeopleTabs people={OUTSIDERS} person={person} onChange={(p) => { setHot(null); setPerson(p) }} label="Whose key to show"><Keys model={model} person={person} single onHot={setHot} /><div className="push"><Swap at={hot} others={placesOn(model, person, true)}>{reach(model, person)}</Swap></div></PeopleTabs>}</Band>
     {pg && <Role key={run.key} report={pg} onRole={onRole} now={run.options.as} />}
     {misnamed.length > 0 && <SideSection title="Fix this first">{<Card className="fix">{misnamed.slice(0, 5).map((e) => <div key={e.file} className="stack-s"><h3><code>{e.file}</code></h3><p>{e.message}</p></div>)}{again && <div><Button onClick={again}>Check again</Button></div>}</Card>}</SideSection>}
     {rest.length > 0 && <Boundary><LoadErrors errors={rest} onAgain={again} untested={untested} /></Boundary>}

@@ -26,7 +26,7 @@ export function PermissionDetail({ model, at, onMove, onClose, sides = ['Origina
   return <Dialog open={!!at && !!p} look="drawer" onClose={() => { onClose(); setFirst(null) }} returnTo={() => [...document.querySelectorAll<HTMLElement>('[data-key]')].find((e) => e.dataset.key === (first ?? last) && e.offsetParent) ?? null}
     title={p ? <>{WHO[p.person]}, {VERB[p.act].toLowerCase()} <Name>{p.thing}</Name></> : ''}>
     {p && t && <>
-      <dl className="sides">{([0, 1] as const).map((s) => { const r = s ? p.after : p.before, note = p.notes[s] || EMPTY[r]; return <div key={s}><dt>{sides[s]}</dt><dd className="lk"><LockCutaway halves={acts.map((a) => { const c = t.cells[p.person]![a]!; return s ? c.after : c.before })} labels={acts.map((a) => VERB[a])} pick={acts.indexOf(p.act)} /></dd><dd>{RESULT[r]}{note && <code>{note}</code>}</dd></div> })}</dl>
+      <dl className="sides">{([0, 1] as const).map((s) => { const r = s ? p.after : p.before, note = p.notes[s] || EMPTY[r]; return <div key={s}><dt>{sides[s]}</dt><dd className="lk"><LockCutaway halves={acts.map((a) => { const c = t.cells[p.person]![a]!; return s ? c.after : c.before })} labels={acts.map((a) => VERB[a])} pick={acts.indexOf(p.act)} play="now" /></dd><dd>{RESULT[r]}{note && <code>{note}</code>}</dd></div> })}</dl>
       {p.verdict && <Notice strong title={wordFor(sides, p.verdict)}><p>{explain(p)}</p></Notice>}
       {onSql && <p><a href="#changed" onClick={() => { onSql(p.thing); onClose() }}>See the SQL for this table</a></p>}
       {i >= 0 && changed.length > 1 && <><div className="acts">{go(-1)}{go(1)}</div><p className="small soft" role="status">Change {i + 1} of {changed.length}</p></>}

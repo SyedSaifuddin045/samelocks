@@ -15,7 +15,7 @@
 .key-ring { fill: none; stroke: var(--ring); stroke-width: 6; stroke-linecap: round; }
 .key-ring.s { stroke-width: 4; }
 .key-tag { fill: var(--sheet); }
-.key-top, .key-bottom { transition: transform var(--slow) var(--ease); }
+.key-top, .key-bottom { transition: transform var(--slow) var(--snap); }
 .settled .key-top { transform: translateY(6px); }
 .settled .key-bottom { transform: translateY(-6px); }
 .k-s .settled .key-top { transform: translateY(3px); }
@@ -24,12 +24,41 @@
 .settled.jam .key-top { transform: translateY(2px); }
 .settled.jam .key-bottom { transform: translateY(-2px); }
 .k-s { display: none; }
+/* Pointing at a name pulls the keys apart, so its cuts can be seen. */
+.key-pair.apart .key-top, .k-s .key-pair.apart .key-top { transform: translateY(-5px); }
+.key-pair.apart .key-bottom, .k-s .key-pair.apart .key-bottom { transform: translateY(5px); }
+.key-label { transition: opacity var(--quick); }
+.key-label.dim { opacity: 0.55; }
+.key-label.hot { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.key-place { fill: transparent; cursor: default; }
+.key-place.pick { cursor: pointer; }
+.key-spot { fill: var(--sheet); opacity: 0; transition: opacity var(--quick); pointer-events: none; }
+.key-spot.on { opacity: 0.16; }
+.k-s .key-spot { display: none; }
+/* The name tag hangs from the ring, so it swings when the keys are handled. */
+.key-sway { animation: sway 1500ms ease-out; }
+.apart .key-sway { animation: sway-more 1500ms ease-out; }
+.waits .key-sway { animation: hang 2600ms ease-in-out infinite; }
+@keyframes sway { 0% { transform: rotate(0); } 15% { transform: rotate(-5deg); } 40% { transform: rotate(3.4deg); } 65% { transform: rotate(-1.8deg); } 85% { transform: rotate(0.7deg); } }
+@keyframes sway-more { 0% { transform: rotate(0); } 15% { transform: rotate(4deg); } 40% { transform: rotate(-3deg); } 65% { transform: rotate(1.5deg); } 85% { transform: rotate(-0.6deg); } }
+@keyframes hang { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg); } }
+/* The first page: both keys are cut from blanks, then meet. */
+.intro .key-chip { animation-fill-mode: both; stroke: var(--brass-bright); stroke-width: 1.6; }
+.intro .key-top { animation: meet-top 420ms var(--snap) 1150ms backwards; }
+.intro .key-bottom { animation: meet-bottom 420ms var(--snap) 1150ms backwards; }
+.intro .key-stricter, .intro .key-looser { animation-delay: 1350ms; }
+@keyframes meet-top { from { transform: translateY(-8px); } }
+@keyframes meet-bottom { from { transform: translateY(8px); } }
+.key-stricter, .key-looser { animation: appear var(--slow) var(--ease) 200ms backwards; }
+/* A gained cut does not fit, and the keys rattle against it. */
+.settled.jam { animation: rattle 420ms linear 260ms; }
+@keyframes rattle { 0%, 100% { transform: none; } 15%, 55% { transform: translateX(-5px); } 35%, 75% { transform: translateX(5px); } 90% { transform: translateX(-2px); } }
 /* While a check runs, the metal falls out of each new cut. */
-.key-chip { fill: var(--brass-bright); animation: chip 520ms var(--ease) forwards; }
+.key-chip { fill: var(--brass-bright); animation: chip 620ms var(--ease) forwards; }
 .key-chip.up { animation-name: chip-up; }
-@keyframes chip { 30% { opacity: 1; } to { transform: translateY(26px); opacity: 0; } }
-@keyframes chip-up { 30% { opacity: 1; } to { transform: translateY(-26px); opacity: 0; } }
-.key-looser.fresh, .key-stricter.fresh { animation: appear var(--slow) var(--ease); }
+@keyframes chip { 30% { opacity: 1; } to { transform: translate(5px, 30px); opacity: 0; } }
+@keyframes chip-up { 30% { opacity: 1; } to { transform: translate(5px, -30px); opacity: 0; } }
+.key-looser.fresh, .key-stricter.fresh { animation-delay: 0ms; }
 @keyframes appear { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .key-chip { display: none; } }
 
@@ -39,7 +68,19 @@
 .lk-plug { fill: var(--nickel); }
 .lk-line { stroke: var(--ink); stroke-width: 2.5; fill: none; }
 .lk-bore { fill: var(--white); stroke: var(--rule); }
-.lk-spring { fill: none; stroke: var(--slate); stroke-width: 1.6; }
+.lk-spring { fill: none; stroke: var(--slate); stroke-width: 1.6; vector-effect: non-scaling-stroke; transition: transform 300ms var(--snap); }
+.lk-stack { transition: transform 300ms var(--snap); }
+.lk-key { transition: transform 640ms var(--ease); }
+.away .lk-key { transform: translateX(-345px); }
+.away .lk-key, .away .lk-stack, .away .lk-spring { transition-duration: 260ms; transition-timing-function: var(--ease); }
+/* Every pin is on the line, so the key turns. Any pin across it, and the key only rattles. */
+.turns .lk-try { animation: turn-key 620ms var(--ease) 900ms; transform-origin: 0 108px; }
+.turns .lk-line { animation: line-up 900ms ease-out 900ms; }
+.jams .lk-try { animation: rattle 380ms linear 900ms; }
+.jams .lk-stack { animation: hold 380ms linear 900ms; animation-composition: add; }
+@keyframes turn-key { 40% { transform: scaleY(0.35); } 70% { transform: scaleY(1.06); } }
+@keyframes line-up { 35% { stroke: var(--brass-deep); stroke-width: 7; } }
+@keyframes hold { 25%, 75% { transform: translateY(-2px); } 50% { transform: translateY(1px); } }
 .lk-driver { fill: var(--slate); }
 .lk-pin { fill: var(--ink); }
 .lk-pin.u { fill: url(#hatch); stroke: var(--ink); }
@@ -70,6 +111,7 @@
 /* The lock turns when its result arrives. */
 .plate.fresh { animation: unlock 260ms var(--ease); }
 @keyframes unlock { from { transform: rotate(-28deg) scale(0.86); } }
+@keyframes wiggle { 25% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } 85% { transform: rotate(-3deg); } }
 
 .chart-p .cell .plate { --d: 36px; }
 @media (max-width: 760px) {

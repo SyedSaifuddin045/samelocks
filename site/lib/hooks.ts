@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 
 const media = (q: string) => ({
   subscribe: (l: () => void) => { const m = matchMedia(q); m.addEventListener('change', l); return () => m.removeEventListener('change', l) },
@@ -40,4 +40,38 @@ export function useStepFocus(step: string) {
 /** The tab's title follows what the page shows. */
 export function useTitle(title: string) {
   useEffect(() => { document.title = `${title} · SameLocks` }, [title])
+}
+
+/** `away` while a part has not been scrolled to yet, then `came` while it moves in, then `here`. A part that is on screen from the start stays `here`, so nothing vanishes. */
+export function useArrival(ref: RefObject<Element | null>, share = 0.35): 'here' | 'away' | 'came' {
+  const [at, setAt] = useState<'here' | 'away' | 'came'>('here')
+  useEffect(() => {
+    const el = ref.current
+    if (!el || STILL.read() || typeof IntersectionObserver === 'undefined') return
+    if (el.getBoundingClientRect().top < innerHeight * 0.92) return
+    setAt('away')
+    let done: ReturnType<typeof setTimeout>
+    const watch = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) { setAt('came'); watch.disconnect(); done = setTimeout(() => setAt('here'), 2200) } }, { threshold: share, rootMargin: '0px 0px -6% 0px' })
+    watch.observe(el)
+    return () => { watch.disconnect(); clearTimeout(done) }
+  }, [])
+  return at
+}
+const EACH = 240, APART = 16, eased = (t: number) => 1 - (1 - t) ** 3
+/** Moves each number to its new value, one shortly after the other. With `on` false they are simply there. */
+export function useGlide(to: number[], on: boolean): number[] {
+  const still = useStill(), move = on && !still, [now, setNow] = useState(to), seen = useRef(to), goal = to.join()
+  useEffect(() => {
+    const from = to.map((_, i) => seen.current[i] ?? 0), show = (v: number[]) => { seen.current = v; setNow(v) }
+    if (!move || from.join() === goal) return show(to)
+    const start = performance.now(), end = EACH + APART * to.length
+    let frame = requestAnimationFrame(function step(t) {
+      const gone = t - start
+      if (gone >= end) return show(to)
+      show(to.map((v, i) => from[i]! + (v - from[i]!) * eased(Math.min(1, Math.max(0, (gone - i * APART) / EACH)))))
+      frame = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [goal, move])
+  return move ? to.map((_, i) => now[i] ?? 0) : to
 }

@@ -1,0 +1,86 @@
+/* What answers to a pointer, a press or a scroll. The keys and locks themselves are in keys.css. */
+
+/* Text that changes in place keeps the room of its longest version. */
+.swap { display: grid; }
+.swap > p { grid-area: 1 / 1; visibility: hidden; opacity: 0; }
+.swap > .on { visibility: visible; opacity: 1; transition: opacity 200ms var(--ease); }
+
+/* Buttons are pushed in like a lock's barrel. */
+.btn { transition: background-color var(--quick), border-color var(--quick), color var(--quick), transform var(--quick) var(--ease), box-shadow var(--quick); }
+.btn:active:not(:disabled, [aria-disabled="true"]) { transform: translateY(1px) scale(0.985); box-shadow: none; }
+.turn { width: 26px; height: 14px; flex: none; margin-left: -4px; }
+
+/* The mark's two halves are the two locks. They turn together. */
+.mark svg { transition: transform var(--slow) var(--snap); }
+
+/* Links draw their own line. */
+.top nav a, .moments a, .linkrow a:not(.btn), .foot a { text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 calc(50% + 0.72em) / 100% 1px no-repeat; }
+
+.sample, .moments > li { position: relative; }
+.sample .btn { white-space: nowrap; }
+.sample h3, .moments h3, .linkrow h2 { transition: transform var(--slow) var(--ease); }
+.lock-hit { flex: none; cursor: pointer; width: min(300px, 52%); }
+.story .big .lock-hit .lock-cut { width: 100%; }
+
+/* What was edited in the SQL is underlined as it is reached. */
+.edits mark { text-decoration: none; background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 2px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.edits.away mark { background-size: 0 2px; }
+.edits.came mark { transition: background-size 700ms var(--ease) 200ms; }
+.edits.came mark + mark { transition-delay: 700ms; }
+.away .repos i { transform: scaleY(0); }
+.came .repos i { transition: transform 320ms var(--snap); }
+.repos i { transform-origin: bottom; }
+
+/* The locks turn one column after another the first time the chart is reached. */
+.wave.away tbody .plate { transform: rotate(-32deg) scale(0.8); }
+.wave.came tbody .plate { animation: unlock 340ms var(--ease) backwards; }
+.wave.came tbody td:nth-child(3n) .plate { animation-delay: 90ms; }
+.wave.came tbody td:nth-child(3n + 1) .plate { animation-delay: 180ms; }
+.wave.came tbody td:nth-child(n + 6) .plate { animation-delay: 240ms; }
+.wave.came tbody td:nth-child(n + 10) .plate { animation-delay: 340ms; }
+/* The live check is trying them again. */
+.probing tbody .plate { animation: wiggle 700ms ease-in-out infinite; animation-delay: 0ms; }
+.probing tbody td:nth-child(even) .plate { animation-delay: 240ms; }
+.probing tbody tr:nth-child(even) .plate { animation-delay: 420ms; }
+
+.tabs button, .pick button { transition: background-color var(--quick), color var(--quick), border-color var(--quick), transform var(--quick) var(--ease); }
+.tabs button:active { transform: scale(0.97); }
+.switch span { transition: transform 220ms var(--snap), background-color var(--quick); }
+.input, .search, .select, .editor { transition: border-color var(--quick), box-shadow var(--quick); }
+.group .toggle, .text-btn { text-decoration-thickness: 1px; }
+.dialog .note, .out > * { animation: settle 320ms var(--ease) backwards; }
+.out > :nth-child(2) { animation-delay: 60ms; }
+.out > :nth-child(n + 3) { animation-delay: 120ms; }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled, [aria-disabled="true"], :active) { transform: translateY(-2px); box-shadow: var(--raise); }
+  .btn:hover .turn { animation: turn-in 520ms var(--ease) forwards; }
+  .mark:hover svg { transform: rotate(180deg); }
+  .top nav a:hover, .moments a:hover, .linkrow a:not(.btn):hover, .foot a:hover { text-decoration: none; animation: redraw 380ms var(--ease); }
+  .sample:hover h3, .moments > li:hover h3, .linkrow:hover h2 { transform: translateX(8px); }
+  .sample::before, .moments > li::before { content: ""; position: absolute; left: -10px; top: 22%; bottom: 22%; width: 5px; border-radius: var(--radius-s); background: var(--brass-bright); transform: scaleY(0); transition: transform var(--slow) var(--snap); }
+  .sample:first-child::before { top: 0; }
+  .sample:hover::before, .moments > li:hover::before { transform: scaleY(1); }
+  .chart tbody tr:hover { background: color-mix(in srgb, var(--nickel) 45%, transparent); }
+  .files li { transition: padding-left var(--quick) var(--ease); }
+  .files li:hover { padding-left: 8px; }
+  .tabs button:not([data-state="active"]):hover { border-color: var(--ink); transform: translateY(-1px); }
+  .band .tabs button:not([data-state="active"]):hover { border-color: var(--sheet); }
+  .text-btn:hover, .group h3 button:hover .toggle { text-decoration-thickness: 2px; }
+  .switch:hover button { background: var(--nickel); }
+  .switch:hover [data-state="checked"] { background: var(--enamel); }
+  .switch:hover span[data-state="checked"] { background: var(--sheet); }
+  /* A lock that opens turns when you try it. One that stays shut only rattles. */
+  button.cell:hover .plate:has(b.o:last-child) { transform: rotate(38deg); }
+  button.cell:hover .plate:not(:has(b.o:last-child)) { animation: wiggle 320ms ease-in-out; animation-delay: 0ms !important; }
+  .repos i:hover { transform: scaleY(1.14); transition: transform var(--quick) var(--snap); transition-delay: 0ms !important; }
+  .cmd button { transition: background-color var(--quick); }
+  .cmd button:hover { background: var(--brass-bright); }
+}
+@keyframes turn-in { 45% { transform: translateX(4px); } 70% { transform: translateX(4px) scaleY(0.25); } 100% { transform: translateX(4px); } }
+@keyframes redraw { from { background-size: 0 1px; } }
+/* With reduced motion, hovering changes colours only. */
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn:hover, .mark:hover svg, .sample:hover h3, .moments > li:hover h3, .linkrow:hover h2, .tabs button, button.cell:hover .plate { transform: none !important; }
+}

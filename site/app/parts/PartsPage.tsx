@@ -26,6 +26,8 @@ import { Shell } from '@/components/Shell'
 import { Busy } from '@/components/Spinner'
 import { SqlEditor } from '@/components/SqlEditor'
 import { PeopleTabs, Tabs } from '@/components/Tabs'
+import { Swap } from '@/components/Swap'
+import { TryLock } from '@/components/TryLock'
 import { Tag } from '@/components/Tag'
 import type { FullReport, Level } from '@samelocks/engine'
 import type { Person } from '@samelocks/engine/types'
@@ -52,6 +54,8 @@ export function PartsPage() {
     <Part name="Dialog"><Actions><Button onClick={() => setDialog('modal')}>Modal</Button><Button line onClick={() => setDialog('drawer')}>Drawer</Button></Actions><Dialog open={dialog === 'modal'} onClose={() => setDialog(null)} title="Modal"><p>It grows from its button.</p></Dialog><Dialog open={dialog === 'drawer'} look="drawer" onClose={() => setDialog(null)} title="Drawer"><p>It comes from the side.</p></Dialog></Part>
     <Part name="Spinner and Countdown"><Busy>Reading the repo</Busy>{alive && <Clocks />}</Part>
     <Part name="Lock"><div className="acts">{HALVES.map((b) => <Lock key={b} before={b} />)}{HALVES.flatMap((b) => HALVES.map((a) => <Lock key={b + a} before={b} after={a} />))}</div><div className="acts"><Lock before="allow" after="deny" verdict="stricter" /><Lock before="deny" after="allow" verdict="looser" /><Lock size="mid" before="allow" after="allow" /><Lock size="big" before="deny" after="allow" verdict="looser" /></div></Part>
+    <Part name="TryLock"><TryLock halves={['allow', 'deny', 'allow', 'allow']} labels={LABELS}><strong>One pin blocks it.</strong></TryLock></Part>
+    <Part name="Swap"><Swap at={null} others={{ a: 'Another line in the same place.' }}>The first line.</Swap></Part>
     <Part name="LockCutaway"><div className="cuts"><LockCutaway halves={['allow', 'allow', 'allow', 'allow']} labels={LABELS} /><LockCutaway halves={['deny', 'deny', 'deny', 'deny']} labels={LABELS} /><LockCutaway halves={['allow', 'deny', 'untested', 'allow']} labels={LABELS} /><LockCutaway halves={['allow', 'deny', 'deny', 'allow']} labels={LABELS} pick={1} /></div></Part>
     <Part name="Tag"><div className="acts">{(Object.keys(LEVEL) as Level[]).map((l) => <Tag key={l} level={l} />)}</div></Part>
     <Band labelledBy="b1"><BandHead id="b1" title="Band, KeyPair and PeopleTabs"><p>The deep band.</p></BandHead><PeopleTabs people={model.people} person={person} onChange={setPerson} label="Whose key" counts={() => 4}><KeyPair cuts={cutsFor(model, person)} tag="Stranger" settled /></PeopleTabs><p>Small, for phones</p><KeyPair cuts={cutsFor(model, person)} small settled /></Band>

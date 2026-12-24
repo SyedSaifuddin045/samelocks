@@ -5,6 +5,7 @@ import { useWidth } from '@/lib/hooks'
 import { actsOf, changesFor, isWay, ordered, worst, type Model, type Permission, type Thing } from '@/lib/model'
 import { SAYS, TABLE_ACTS, VERB, VERDICT, WHO, type Act } from '@/lib/words'
 import { TextButton } from './Button'
+import { Arrive } from './Arrive'
 import { Search, Switch } from './Field'
 import { Lock } from './Lock'
 import { PeopleTabs } from './Tabs'
@@ -55,7 +56,7 @@ export function PermissionChart({ model, person, onPerson, onOpen, live = false,
     ? <table className="chart"><caption className="sr">{WHO[who]}, {caption}</caption><thead><tr>{TABLE_ACTS.map((a) => <th key={a} scope="col">{VERB[a]}</th>)}</tr></thead><tbody>{shown.filter((t) => t.cells[who]).map((t) => <PhoneRow key={t.name + t.kind} t={t} people={one} {...row} />)}</tbody></table>
     : <table className={`chart ${stick ? 'stick' : ''}`}><caption className="sr">Every permission, {caption}</caption><thead><tr><th scope="col"><span className="sr">Name</span></th>{model.people.map((p) => <th key={p} scope="colgroup" colSpan={4} className="gap">{WHO[p]}</th>)}</tr><tr><td />{model.people.map((p) => TABLE_ACTS.map((a, i) => <th key={p + a} scope="col" className={i ? undefined : 'gap'}>{VERB[a]}</th>))}</tr></thead><tbody>{shown.map((t) => <WideRow key={t.name + t.kind} t={t} people={model.people} {...row} />)}</tbody></table>
   return <div className={`sheet ${many ? 'many' : ''}`} id="chart">
-    {width !== false && <div className="chart-d">{table(false)}</div>}
+    {width !== false && <div className="chart-d">{live ? table(false) : <Arrive className="wave">{table(false)}</Arrive>}</div>}
     {width !== true && <div className="chart-p"><PeopleTabs before="person" people={model.people} person={who} onChange={onPerson} label="Whose access to show" counts={(p) => changesFor(model, p)}>{table(true)}</PeopleTabs></div>}
     {!rows.length && !live && <p className="chart-none soft" role="status">{q ? 'No table has that name.' : 'Nothing changed. Every permission is the same.'}</p>}
     {rows.length > shown.length && <p className="chart-more"><TextButton onClick={() => setAll(true)}>Show {rows.length - shown.length} more</TextButton></p>}
