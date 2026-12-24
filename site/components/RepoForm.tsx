@@ -58,7 +58,7 @@ export function RepoForm({ start = '', first = null, action = 'Check this app', 
   return <form noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void go() }}>
     <Field ref={field} label="Your public GitHub repo" name="repo" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="github.com/someone/their-app" value={text} readOnly={busy}
       onChange={(e) => { setText(e.target.value); if (trouble && !trouble.again) setTrouble(null) }}
-      action={<Button type="submit" busy={busy}>{busy ? 'Reading the repo' : action}</Button>}
+      action={<Button type="submit" data-check busy={busy}>{busy ? 'Reading the repo' : action}</Button>}
       error={trouble ? under : undefined} errorId="repo-error" hint={hint ?? 'Works with Supabase, AWS Amplify and other Postgres apps that keep their access rules in the repo. Your code is read, never run.'} />
     {!trouble && under}
     {busy && <div className="line-in">{auto && <Countdown auto={auto} />}<TextButton onClick={cancel}>Cancel</TextButton></div>}

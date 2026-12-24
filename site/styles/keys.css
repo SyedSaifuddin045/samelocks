@@ -82,5 +82,3 @@
 .hatch-back { fill: var(--sheet); }
 .hatch-line { stroke: var(--slate); stroke-width: 2; }
 /* Keeps the place of the keys until the first name is known. */
-.key-space { width: 100%; aspect-ratio: 1192 / 200; }
-@media (max-width: 760px) { .key-space { aspect-ratio: 354 / 152; } }

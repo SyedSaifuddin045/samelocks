@@ -50,7 +50,7 @@ npm run e2e -w site                 # builds the site, then uses it in real brow
 npx playwright install              # once, before the browser tests
 ```
 
-The browser tests start the built site on port 4311, and a small stand-in for the database on port 4398 (`e2e/store.mjs`). They use no network and no AWS account.
+The browser tests start the built site on port 4311, and a small stand-in for the database on port 4398 (`e2e/store.mjs`). They use no network and no AWS account. On a Mac, Firefox is given a home folder among the temporary files, because it stops with "Could not find profile folder" where it may not write to the real one. `playwright.config.ts` does this by itself.
 
 ## Pictures
 

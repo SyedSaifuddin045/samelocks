@@ -4,6 +4,7 @@ import type { RepoFiles } from '@samelocks/server'
 import { useEffect, useSyncExternalStore } from 'react'
 import { runCheck, runPostgres, runProject, type Watch } from './engine.ts'
 import { choose, readRepo, type Auto, type Route, type Tools } from './repo.ts'
+import { TOTAL, type Load } from './loading.ts'
 import { orReload } from './reload.ts'
 import { loadSample, type Sample } from './samples.ts'
 import { keyOf, type Options, type Source } from './source.ts'
@@ -21,6 +22,8 @@ export interface Run {
   files: Sample | null
   repo: RepoFiles | null
   auto: Auto | null
+  /** What has arrived of the files the check needs. Null once they are all here. */
+  load: Load | null
   translation: Translation | null
   checklist: FullReport['checklist'] | null
   today: Today | null
@@ -63,7 +66,7 @@ export function begin(source: Source, options: Options, { fresh = false } = {}):
   while (runs.size >= KEEP) runs.delete(runs.keys().next().value!)
   const control = new AbortController()
   stops.set(key, control)
-  runs.set(key, { key, source, options, stage: 'reading', route: null, files: null, repo: null, auto: null, translation: null, checklist: null, today: null, proposals: [], cells: { source: [], target: [] }, report: null, project: null, trouble: null, played: false })
+  runs.set(key, { key, source, options, stage: 'reading', route: null, files: null, repo: null, auto: null, load: { got: 0, total: TOTAL }, translation: null, checklist: null, today: null, proposals: [], cells: { source: [], target: [] }, report: null, project: null, trouble: null, played: false })
   tell()
   void work(key, source, options, fresh, control)
   return key
@@ -74,7 +77,7 @@ async function work(key: string, source: Source, options: Options, fresh: boolea
   // A check that was replaced must not write over the new one.
   const mine = () => stops.get(key) === control
   const put = (change: Partial<Run>) => { if (mine()) set(key, change) }
-  const watch: Watch = { signal, onAuto: (auto) => put({ auto }), onStart: () => put({ auto: null, cells: { source: [], target: [] } }) }
+  const watch: Watch = { signal, onAuto: (auto) => put({ auto }), onLoad: (load) => put({ load }), onStart: () => put({ auto: null, cells: { source: [], target: [] } }) }
   try {
     let files: Sample, route: Route | null = 'supabase', repo: RepoFiles | null = null
     if (source.kind === 'sample') files = await loadSample(source.name).catch(async (e: unknown) => { await orReload(e); throw new Failed(RUN_TROUBLE['no-start']) })

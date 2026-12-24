@@ -10,6 +10,7 @@ import { ExposureList } from '@/components/ExposureList'
 import { Select } from '@/components/Field'
 import { FixCard } from '@/components/FixCard'
 import { Keys } from '@/components/KeyPair'
+import { LoadBar } from '@/components/LoadBar'
 import { LoadErrors } from '@/components/LoadErrors'
 import { Name, Rich } from '@/components/Rich'
 import { Band, BandHead, Card, LinkRow, LinkRows, Notice, Section, SideSection } from '@/components/Section'
@@ -29,10 +30,10 @@ const pending = buildModel(TABLE_ACTS.flatMap((act) => ['a', 'b', 'c', 'd', 'e',
 export function Trying({ run }: { run: Run }) {
   // Reads the growing list a few times a second, without a new render for every result.
   useSecondsTo(run.auto?.until ?? Infinity)
-  const n = run.cells.source.length, model = n ? fromGrid(Object.fromEntries(run.cells.source)) : pending
+  const loading = run.stage === 'running' && !!run.load, n = run.cells.source.length, model = n ? fromGrid(Object.fromEntries(run.cells.source)) : pending
   return <Band labelledBy="say"><BandHead title={run.stage === 'reading' && run.source.kind === 'repo' ? 'Reading the repo.' : 'Trying to get in.'}><p>We load your migrations into a copy, then try each table as a stranger, another user and the owner.</p></BandHead>
     <div className="band-body"><Keys model={model} person="stranger" single keep live={n > 0} /></div>
-    <div className="push stack">{run.auto ? <Countdown auto={run.auto} /> : <><p className="sr" role="status">Checking</p><Busy live={false}>{n ? `${n.toLocaleString('en')} attempts so far` : 'Getting the database ready'}</Busy></>}<Actions><Button onClick={() => stop(run.key)}>Stop</Button></Actions></div></Band>
+    <div className="push stack"><p className="sr" role="status">{loading ? 'Loading the check' : 'Trying to get in'}</p>{run.auto ? <Countdown auto={run.auto} /> : loading ? <LoadBar load={run.load!} /> : <><Busy live={false}>{n ? `${n.toLocaleString('en')} attempts so far` : 'Getting the database ready'}</Busy></>}<Actions><Button onClick={() => stop(run.key)}>Stop</Button></Actions></div></Band>
 }
 
 function Role({ report, onRole, now }: { report: PostgresReport; onRole: (role: string | null) => void; now: string | null }) {

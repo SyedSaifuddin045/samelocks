@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import type { ReactNode } from 'react'
 import { Hatch } from '@/components/Shell'
+import { WarmUp } from '@/components/WarmUp'
 import { Motion } from '@/components/Motion'
 import '@/styles/tokens.css'
 import '@/styles/base.css'
@@ -26,5 +27,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#dfe6e4', colorScheme: 'light' }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  return <html lang="en" className={`${ui.variable} ${statement.variable} ${mono.variable}`}><body><Hatch /><Motion>{children}</Motion></body></html>
+  return <html lang="en" className={`${ui.variable} ${statement.variable} ${mono.variable}`}><body><Hatch /><WarmUp /><Motion>{children}</Motion></body></html>
 }

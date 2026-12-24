@@ -2,45 +2,44 @@ import type { ChangeInput, ChangeReport, ChangesInput, FullReport, PostgresOptio
 import type { ChangesProgress, ProjectProgress } from '@samelocks/engine/client'
 import type { SqlFile } from '@samelocks/engine/types'
 import { backOnline, isOnline, sleepFor, type Auto } from './repo.ts'
+import { readyWorker, type Load } from './loading.ts'
 import { orReload } from './reload.ts'
 import { Failed, RUN_TROUBLE } from './trouble.ts'
 
-/** One check may take this long, whatever it is doing. */
+/** One check may take this long, whatever it is doing. The clock starts once its files are here, so a slow connection does not use it up. */
 export const LIMIT = 90_000
-export interface Watch { signal?: AbortSignal; onAuto?: (a: Auto | null) => void; /** A new worker has started, so what arrived before no longer counts. */ onStart?: () => void }
+export interface Watch { signal?: AbortSignal; onAuto?: (a: Auto | null) => void; /** What has arrived of the files. Null once they are all here. */ onLoad?: (l: Load | null) => void; /** A new worker has started, so what arrived before no longer counts. */ onStart?: () => void }
 type Client = typeof import('@samelocks/engine/client')
 type Told = { stage: string }
-
-const newWorker = () => new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module', name: 'samelocks' })
 
 /**
  * Runs one check in a worker of its own. A file that does not arrive is loaded
  * again once. A worker that breaks is replaced once. Neither can turn into a pass:
  * only a report that the engine finished is ever returned.
  */
-export async function inWorker<R>(go: (client: Client, worker: Worker, watch: (p: Told) => void) => Promise<R>, { signal, onAuto, onStart }: Watch = {}, make = newWorker, wait = sleepFor): Promise<R> {
+export async function inWorker<R>(go: (client: Client, worker: Worker, watch: (p: Told) => void) => Promise<R>, { signal, onAuto, onLoad, onStart }: Watch = {}, make?: () => Worker, wait = sleepFor): Promise<R> {
   let loads = 0, breaks = 0
   const say = (says: string, until: number | null = null) => onAuto?.({ says, from: Date.now(), until })
   for (;;) {
-    let ready = false, missing = false
-    const began = Date.now()
+    let ready = false, missing = false, began = Date.now()
     try {
       if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') throw new Failed(RUN_TROUBLE['no-start'])
       const client = await import('@samelocks/engine/client')
       if (signal?.aborted) throw new Failed(RUN_TROUBLE.stopped)
       onStart?.()
-      const worker = make()
-      // Without its file the parser waits for ever, so a missing file ends this worker at once.
+      const worker = await readyWorker({ ...(signal && { signal }), ...(onLoad && { onLoad }), ...(make && { make }) })
+      ready = true
+      began = Date.now()
+      // Extensions are loaded later. A missing one ends this worker at once.
       return await new Promise<R>((resolve, reject) => {
         go(client, worker, (p) => {
-          if (p.stage === 'ready') ready = true
-          else if (p.stage === 'file-missing') { missing = true; worker.terminate?.(); reject(new Error('A file did not arrive.')) }
+          if (p.stage === 'file-missing') { missing = true; worker.terminate?.(); reject(new Error('A file did not arrive.')) }
         }).then(resolve, reject)
       })
     } catch (e) {
       if (signal?.aborted) throw new Failed(RUN_TROUBLE.stopped)
       if (e instanceof Failed) throw e
-      if (Date.now() - began >= LIMIT - 500) throw new Failed(RUN_TROUBLE.timeout)
+      if (ready && Date.now() - began >= LIMIT - 500) throw new Failed(RUN_TROUBLE.timeout)
       try {
         if (ready && !missing) {
           if (breaks++) throw new Failed(RUN_TROUBLE.crashed)

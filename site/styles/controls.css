@@ -145,3 +145,9 @@ pre mark { background: none; color: inherit; font-weight: 700; text-decoration: 
 .on-band .d-line, .on-band .d-dash, .on-band .d-bar { stroke: var(--sheet); }
 .on-band .d-dashed { stroke: var(--ring); }
 .on-page .drawing { width: 150px; display: block; }
+
+/* How much of the check has arrived */
+.load { display: grid; gap: 8px; }
+.load p { font-variant-numeric: tabular-nums; }
+.load-bar { height: 8px; max-width: 420px; border: 1px solid currentColor; border-radius: var(--radius-s); overflow: hidden; }
+.load-bar i { display: block; height: 100%; background: var(--brass-bright); transform-origin: left; }

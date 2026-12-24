@@ -15,7 +15,7 @@ export function Shell({ here, nav, children, home = false }: { here?: string; na
     <a className="skip" href="#main">Skip to the content</a>
     <header className="wrap top">
       <Link className="mark" href="/"><Mark />SameLocks</Link>
-      {here && <span className={`here ${here.length > 10 && !(nav && here.length <= 14) ? 'long' : ''}`}>{here === TODAY ? <><span className="xs">{here}</span><span className="only-s">Today</span></> : here}</span>}
+      {here && <span className={`here ${here !== TODAY && here.length > 10 && !(nav && here.length <= 14) ? 'long' : ''}`}>{here === TODAY ? <><span className="xs">{here}</span><span className="only-s">Today</span></> : here}</span>}
       <nav aria-label="Main">{nav ?? <Link href="/#own">Check another<span className="xs">&nbsp;app</span></Link>}</nav>
     </header>
     <main id="main" tabIndex={-1}>{children}</main>
