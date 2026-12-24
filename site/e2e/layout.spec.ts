@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import plan from '../data/probe-plan.json' with { type: 'json' }
+import recorded from '../data/agent.json' with { type: 'json' }
+import { ask, files, results } from './agents'
 import { NEW, REPOS, moved, serve } from './repos'
 
 const WIDTHS = [320, 360, 390, 768, 820, 1024, 1440, 1920], REPO = 'repo=someone/their-app'
@@ -11,6 +13,11 @@ ${Array.from({ length: 14 }, (_, i) => `create table public.table_number_${i} (i
 const STATES: Record<string, (page: Page) => Promise<void>> = {
   home: async (p) => { await p.goto('/'); await p.getByRole('heading', { name: 'What it does not do' }).waitFor() },
   'how we know': async (p) => { await p.goto('/how-we-know') },
+  agents: async (p) => { await p.goto('/agents') },
+  'agents, as a skill': async (p) => { await p.goto('/agents'); await p.getByRole('tab', { name: 'Add it as a skill' }).click() },
+  'an agent’s change': async (p) => { await p.goto((await ask(p.request, { files, change: [{ path: recorded.path, sql: recorded.tries[0]!.sql }], share: true })).link) },
+  'an agent’s check': async (p) => { await p.goto((await ask(p.request, { files, share: true })).link) },
+  'an agent’s failure': async (p) => { await p.goto(await results(p.request, 'failed')) },
   'no page': async (p) => { await p.goto('/nothing-here') },
   'no result': async (p) => { await p.goto('/r/abcdefabcdef') },
   running: async (p) => { await serve(p, REPOS.loops); await p.goto(`/check?${REPO}`); await p.getByRole('button', { name: 'Stop', exact: true }).waitFor() },

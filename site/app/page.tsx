@@ -6,7 +6,7 @@ import { Arrive } from '@/components/Arrive'
 import { HeroKeys } from '@/components/HeroKeys'
 import { RepoForm } from '@/components/RepoForm'
 import { Samples } from '@/components/Samples'
-import { Band, BandHead, Section } from '@/components/Section'
+import { Band, BandHead, LinkRow, LinkRows, Section } from '@/components/Section'
 import { Shell } from '@/components/Shell'
 import { TryLock } from '@/components/TryLock'
 import { fromGrids } from '@/lib/model'
@@ -19,7 +19,7 @@ const invoices = model.things.find((t) => t.name === 'invoices')!.cells.stranger
 const READ = 'create table public.invoices (\n  id uuid primary key default gen_random_uuid(),\n  user_id uuid not null,', NOW = '  user_id text not null,\n…\nalter table public.invoices enable row level security;', at = NOW.indexOf('text'), to = NOW.indexOf('alter')
 
 export default function Home() {
-  return <Shell home nav={<><Link href="/#own">Check your app</Link><Link className="xs" href="/how-we-know">How we know</Link></>}>
+  return <Shell home nav={<><Link href="/#own">Check your app</Link><Link className="xs" href="/agents">For AI agents</Link><Link className="xs" href="/how-we-know">How we know</Link></>}>
     <Band labelledBy="say">
       <BandHead kind="wide" title="You moved your app to AWS. Do the locks still work?"><p>See who can get into your app today. Then move it to Amplify, and find out if anyone new gets in.</p></BandHead>
       <HeroKeys model={model} foot={<Actions><LinkButton turn href="/check?sample=crewboard">Check Crewboard</LinkButton><p className="small">Runs in this tab. No login, no AWS account.</p></Actions>}><strong>These are a stranger’s keys to Crewboard, a sample app.</strong> Each cut opens a lock. In the original, a stranger could read, add, change and delete invoices. On Amplify, those four no longer open. Pick a name on the keys to see what it opens.</HeroKeys>
@@ -29,6 +29,7 @@ export default function Home() {
       <li><h3>Before the move</h3><p>What can strangers read or change in your app right now?</p><Link href="/check?sample=crewboard&view=today">See who can get in today</Link></li>
       <li><h3>During the move</h3><p>Does the Amplify version let in anyone the original kept out?</p><Link href="/check?sample=crewboard">Move it and compare</Link></li>
       <li><h3>After the move</h3><p>Does your new migration open something by accident?</p><Link href="/change">Check what changed</Link></li></ol></Section>
+    <LinkRows><LinkRow title="Let your AI agent check for you" action={<LinkButton line href="/agents">Set up your agent</LinkButton>}>Give it one line to follow, and it tests every migration here before it changes your database.</LinkRow></LinkRows>
     <Section title="How one table goes through it" intro={<>Crewboard’s <code>invoices</code> table, from start to finish.</>}><ol className="story">
       <li><div><h3>Read</h3><p>We find every table, rule, login and backend feature in the code. Nobody turned on row rules for this one.</p></div><CodeBlock label="The original table">{READ}</CodeBlock></li>
       <li><div><h3>Translate</h3><p>User IDs are text on Amplify, so the column changes. The table ships locked.</p></div><Arrive className="edits"><CodeBlock label="The table on Amplify" marks={[[at, at + 4], [to, NOW.length]]}>{NOW}</CodeBlock></Arrive></li>

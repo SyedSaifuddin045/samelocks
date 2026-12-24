@@ -89,6 +89,8 @@ span.cell { cursor: default; }
 
 /* Try a change, after the move, the live check */
 .out { display: grid; gap: 18px; align-content: start; padding: 32px; min-height: 420px; }
+.out.plain { min-height: 0; }
+.out.plain li:first-child { border-top: 0; padding-top: 0; }
 .out.bad { border-top: 10px solid var(--stop); }
 .rowp { display: flex; gap: 16px; align-items: center; }
 .out .rowp { padding: 14px 0; border-top: 1px solid var(--rule); }

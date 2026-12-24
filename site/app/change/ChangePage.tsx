@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect } from 'react'
 import type { PostgresReport } from '@samelocks/engine'
 import { Boundary } from '@/components/Boundary'
+import { LinkButton } from '@/components/Button'
+import { LinkRow, LinkRows } from '@/components/Section'
 import { Shell } from '@/components/Shell'
 import { useStepFocus, useTitle } from '@/lib/hooks'
 import { FILES, checkFiles, checkMoved, useMove, type Move } from '@/lib/move'
@@ -40,5 +42,6 @@ export function ChangePage() {
     {tryIt ? place ? <TryRun key={changeUrl(place)} place={place} /> : <TryChange id="files" title="your app" kind="amplify" base={settled(move)} blocked={stuck(move)} onRetry={() => router.push('/change?files=1')} auto={move?.auto ?? null} example={false} />
       : sample ? <div className="blank-page" />
       : <Moved move={place || files ? move : null} source={place?.source ?? null} lost={files && !move} onRepo={(source) => { if (source.kind === 'repo') checkMoved(source.address, { again: true }); router.push(changeUrl({ source })) }} onFiles={pick} onAgain={() => checkMoved(key, { fresh: true })} onTry={() => router.push(place ? changeUrl({ source: place.source, trying: true }) : '/change?files=1&try=1')} />}
+    {(tryIt || !sample) && <LinkRows><LinkRow title="Does an AI agent write your migrations?" action={<LinkButton line href="/agents">Set up your agent</LinkButton>}>It can run this check by itself, before it changes your database.</LinkRow></LinkRows>}
   </Boundary></Shell>
 }

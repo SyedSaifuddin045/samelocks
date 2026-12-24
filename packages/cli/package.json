@@ -1,0 +1,21 @@
+{
+  "name": "samelocks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find out who can get into your app's data. Attacks a simulated copy of your Supabase, Amplify or Postgres database on your own computer.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "samelocks": "dist/samelocks.mjs" },
+  "files": ["dist"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@samelocks/engine": "0.1.0",
+    "@samelocks/server": "0.1.0",
+    "rolldown": "1.5.1"
+  }
+}

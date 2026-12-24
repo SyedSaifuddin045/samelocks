@@ -5,6 +5,7 @@ import { gained, rulesInForce, type Gained } from './gained.ts'
 import { patchCode, type Patch } from './patch.ts'
 import { checklist, type Checklist, type CodeFile } from './scan.ts'
 import { loadSource, loadTarget, type LoadError, type World } from './simulate.ts'
+import type { ProjectFix, ProjectReport } from './project.ts'
 import { unsupported } from './rules.ts'
 import { parseFile } from './sql.ts'
 import { translate } from './translate.ts'
@@ -12,6 +13,8 @@ import type { Grid, OwnerPolicyProposal, SqlFile, Translation, Verdict } from '.
 
 export * from './types.ts'
 export { bundleFiles, zip } from './bundle.ts'
+export { quickCheck, type Answer, type Ask, type AnswerItem, type Checked, type CheckKind, type CheckName, type SharedCheck, type SharedMove, type Status as AnswerStatus } from './answer.ts'
+export { pick, picker, Refused, type Picked } from './pick.ts'
 export { testChange, testChanges, type ChangeInput, type ChangesInput, type ChangeNote, type ChangeReport, type ChangeVerdict } from './change.ts'
 export type { Exposure, Level, Today } from './exposure.ts'
 export type { Gained, RuleRef } from './gained.ts'
@@ -44,6 +47,24 @@ export interface Input { sql: SqlFile[]; code?: CodeFile[]; acceptOwnerPolicies?
 /** Code that cannot run here is skipped quietly. If it also sets access rules, the picture of today is incomplete. */
 const skippedRules = async (files: SqlFile[]) => (await Promise.all(files.map(parseFile))).flat().some((s) => s.kind === 'DoStmt' && !!unsupported(s) && /\b(policy|grant|revoke|row\s+level)\b/i.test(s.text))
 
+/** Attacks the original as it is, and proves a fix for each table left open. */
+async function original(a: World, files: SqlFile[], t: Translation, onCell?: (key: string, cell: Grid[string]) => void) {
+  const ids = new Set(Object.keys(t.userIds)), facts = await readFacts(a, ids), seeded = await seed(a, ids)
+  const grid = await attackSeeded(a, seeded, t.callables, onCell)
+  const now = today(facts, grid, t.callables, !a.errors.length && !(await skippedRules(files)))
+  return { grid, today: now, proposals: await proveFixes(a, seeded, grid, t.proposals) }
+}
+
+/** Who can get into a Supabase project today, without moving it. The first half of `check()`. */
+export async function checkSupabase(files: SqlFile[], onCell?: (key: string, cell: Grid[string]) => void): Promise<ProjectReport> {
+  const a = await loadSource(files)
+  try {
+    const translation = await translate(files, { source: a }), found = await original(a, files, translation, onCell)
+    const fixes = found.proposals.flatMap((p): ProjectFix[] => (p.original ? [{ table: p.table, column: p.column, sql: p.original }] : []))
+    return { project: { files, userIds: translation.userIds, callables: translation.callables, supabase: true }, today: found.today, grid: found.grid, fixes, errors: a.errors }
+  } finally { await a.db.close() }
+}
+
 export async function check(files: SqlFile[], opts: { acceptOwnerPolicies?: string[]; onTranslated?: (t: Translation) => Promise<void>; onToday?: (t: Today, proposals: OwnerPolicyProposal[]) => void; onCell?: (side: 'source' | 'target', key: string, cell: Grid[string]) => void } = {}): Promise<Report> {
   const a = await loadSource(files)
   let b: World | undefined
@@ -52,10 +73,9 @@ export async function check(files: SqlFile[], opts: { acceptOwnerPolicies?: stri
     await opts.onTranslated?.(translation)
     const ids = new Set(Object.keys(translation.userIds))
     b = await loadTarget(translation.files)
-    const facts = await readFacts(a, ids), rules = await rulesInForce(a), seeded = await seed(a, ids)
-    const source = await attackSeeded(a, seeded, translation.callables, (k, c) => opts.onCell?.('source', k, c))
-    const now = today(facts, source, translation.callables, !a.errors.length && !(await skippedRules(files)))
-    translation = { ...translation, proposals: await proveFixes(a, seeded, source, translation.proposals) }
+    const rules = await rulesInForce(a)
+    const { grid: source, today: now, proposals } = await original(a, files, translation, (k, c) => opts.onCell?.('source', k, c))
+    translation = { ...translation, proposals }
     opts.onToday?.(now, translation.proposals)
     const target = await attack(b, ids, translation.callables, (k, c) => opts.onCell?.('target', k, c))
     const verdicts = compare(source, target), all = Object.values(verdicts)

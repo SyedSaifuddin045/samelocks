@@ -84,3 +84,12 @@
 @media (prefers-reduced-motion: reduce) {
   .btn, .btn:hover, .mark:hover svg, .sample:hover h3, .moments > li:hover h3, .linkrow:hover h2, .tabs button, button.cell:hover .plate { transform: none !important; }
 }
+
+/* The tag swings from its ring when it is picked up, and when someone takes a copy. */
+.tag-swing { animation: tag-swing 1100ms ease-out; }
+@keyframes tag-swing { 0% { transform: rotate(0); } 18% { transform: rotate(1.1deg); } 42% { transform: rotate(-0.8deg); } 68% { transform: rotate(0.4deg); } 86% { transform: rotate(-0.15deg); } }
+@media (hover: hover) {
+  .answer:not(.head) .plate { transition: transform var(--slow) var(--snap); }
+  .answer:hover .plate:has(.o) { transform: rotate(38deg); }
+  .answer:hover .plate:not(:has(.o)) { animation: wiggle 320ms ease-in-out; }
+}

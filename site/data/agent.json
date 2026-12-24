@@ -1,0 +1,181 @@
+{
+ "path": "supabase/migrations/20270108090000_receipts.sql",
+ "tries": [
+  {
+   "sql": "create table public.receipts (\n  id uuid primary key default gen_random_uuid(),\n  user_id uuid not null references auth.users(id),\n  photo text\n);",
+   "answer": {
+    "version": 1,
+    "check": "change",
+    "kind": "supabase",
+    "status": "problems",
+    "complete": true,
+    "summary": "1 problem: receipts.",
+    "problems": [
+     {
+      "what": "receipts",
+      "why": "Row rules were never turned on. Anyone, even signed out, can read, add, change and delete rows here.",
+      "who": "anyone, even signed out",
+      "can": [
+       "read",
+       "add",
+       "change",
+       "delete"
+      ]
+     }
+    ],
+    "review": [],
+    "untested": [],
+    "private": [],
+    "errors": [],
+    "questions": [],
+    "next": "Change the migration so these people are kept out, then check it again before applying it. A new table needs row rules turned on and a rule that ties each row to its owner.",
+    "left_out": 0
+   },
+   "cells": {
+    "receipts.delete.other": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.delete.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.delete.stranger": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.insert.other": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.insert.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.insert.stranger": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.select.other": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.select.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.select.stranger": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.update.other": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.update.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.update.stranger": [
+     null,
+     "allow",
+     "new"
+    ]
+   }
+  },
+  {
+   "sql": "create table public.receipts (\n  id uuid primary key default gen_random_uuid(),\n  user_id uuid not null references auth.users(id),\n  photo text\n);\nalter table public.receipts enable row level security;\ncreate policy \"Owners only\" on public.receipts\n  for all to authenticated\n  using ((select auth.uid()) = user_id)\n  with check ((select auth.uid()) = user_id);",
+   "answer": {
+    "version": 1,
+    "check": "change",
+    "kind": "supabase",
+    "status": "clear",
+    "complete": true,
+    "summary": "Nobody new gets in with this change.",
+    "problems": [],
+    "review": [],
+    "untested": [],
+    "private": [
+     "receipts"
+    ],
+    "errors": [],
+    "questions": [],
+    "next": "This migration can be applied as far as access goes.",
+    "left_out": 0
+   },
+   "cells": {
+    "receipts.delete.other": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.delete.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.delete.stranger": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.insert.other": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.insert.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.insert.stranger": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.select.other": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.select.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.select.stranger": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.update.other": [
+     null,
+     "deny",
+     "new"
+    ],
+    "receipts.update.owner": [
+     null,
+     "allow",
+     "new"
+    ],
+    "receipts.update.stranger": [
+     null,
+     "deny",
+     "new"
+    ]
+   }
+  }
+ ]
+}

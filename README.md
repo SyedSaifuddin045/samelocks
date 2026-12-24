@@ -31,7 +31,35 @@ A second report, **Nothing lost**, lists every backend feature found, such as fi
 
 The engine can also report who can get in today, and test whether a new migration lets anyone new in. See [access checks](docs/access-checks.md).
 
-The engine is designed to run in the visitor's browser, so checking an app needs no AWS account.
+The engine is designed to run in the visitor's browser, so checking an app needs no AWS account. AI agents and scripts can use it too, through one web request or a command line. See [agent access](docs/agent-access.md).
+
+## Let your AI agent check it
+
+Give your agent this line, or keep it in `AGENTS.md` or `CLAUDE.md`. `SITE` is the address of the site.
+
+> Before you apply a database migration, read `https://SITE/llms.txt` and check it with SameLocks. Do what "next" says in the answer. Only "clear" means it passed.
+
+1. The agent sends the earlier migrations and the new one to `POST /api/check`. For a public GitHub repo, it can open `/api/check?repo=github.com/OWNER/NAME` instead.
+2. The answer has a `status`, what is wrong, a fix where we tested one, and what to do `next`.
+3. The agent fixes the SQL and asks again, or shows you what only you can decide.
+
+| Status | What the agent does |
+|---|---|
+| `problems` | Fixes the SQL and checks again |
+| `review` | Shows you what is open, and asks |
+| `incomplete` | Tells you what was not tested. Not a pass. |
+| `failed` | Corrects the SQL, because it did not run |
+| `not_checked` | Says so. The check did not run. |
+| `clear` | Carries on. This is the only pass. |
+
+The page `/agents` on the site shows all of this with a real example. There is also a [skill file](docs/agents/SKILL.md).
+
+**To keep the code on your computer**, run the same check from a copy of this repo. It is not on npm yet.
+
+```bash
+npm install && npm run build:check
+node packages/cli/dist/samelocks.mjs check /path/to/your/project
+```
 
 ## What we have tested
 

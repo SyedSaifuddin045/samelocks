@@ -17,6 +17,8 @@ import { LoadErrors } from '@/components/LoadErrors'
 import { Lock } from '@/components/Lock'
 import { LockCutaway } from '@/components/LockCutaway'
 import { PermissionChart, useChartTools } from '@/components/PermissionChart'
+import { Answers } from '@/components/Answers'
+import { KeyTag } from '@/components/KeyTag'
 import { PermissionDetail } from '@/components/PermissionDetail'
 import { RepoForm } from '@/components/RepoForm'
 import { Rich } from '@/components/Rich'
@@ -54,11 +56,13 @@ export function PartsPage() {
     <Part name="Dialog"><Actions><Button onClick={() => setDialog('modal')}>Modal</Button><Button line onClick={() => setDialog('drawer')}>Drawer</Button></Actions><Dialog open={dialog === 'modal'} onClose={() => setDialog(null)} title="Modal"><p>It grows from its button.</p></Dialog><Dialog open={dialog === 'drawer'} look="drawer" onClose={() => setDialog(null)} title="Drawer"><p>It comes from the side.</p></Dialog></Part>
     <Part name="Spinner and Countdown"><Busy>Reading the repo</Busy>{alive && <Clocks />}</Part>
     <Part name="Lock"><div className="acts">{HALVES.map((b) => <Lock key={b} before={b} />)}{HALVES.flatMap((b) => HALVES.map((a) => <Lock key={b + a} before={b} after={a} />))}</div><div className="acts"><Lock before="allow" after="deny" verdict="stricter" /><Lock before="deny" after="allow" verdict="looser" /><Lock size="mid" before="allow" after="allow" /><Lock size="big" before="deny" after="allow" verdict="looser" /></div></Part>
+    <Part name="Answers"><Answers rows={[{ status: 'problems', lock: 'allow', means: 'It opens.', does: 'Fixes it.' }, { status: 'clear', lock: 'deny', pass: true, means: 'It stays shut.', does: 'Carries on.' }]} /></Part>
     <Part name="TryLock"><TryLock halves={['allow', 'deny', 'allow', 'allow']} labels={LABELS}><strong>One pin blocks it.</strong></TryLock></Part>
     <Part name="Swap"><Swap at={null} others={{ a: 'Another line in the same place.' }}>The first line.</Swap></Part>
     <Part name="LockCutaway"><div className="cuts"><LockCutaway halves={['allow', 'allow', 'allow', 'allow']} labels={LABELS} /><LockCutaway halves={['deny', 'deny', 'deny', 'deny']} labels={LABELS} /><LockCutaway halves={['allow', 'deny', 'untested', 'allow']} labels={LABELS} /><LockCutaway halves={['allow', 'deny', 'deny', 'allow']} labels={LABELS} pick={1} /></div></Part>
     <Part name="Tag"><div className="acts">{(Object.keys(LEVEL) as Level[]).map((l) => <Tag key={l} level={l} />)}</div></Part>
     <Band labelledBy="b1"><BandHead id="b1" title="Band, KeyPair and PeopleTabs"><p>The deep band.</p></BandHead><PeopleTabs people={model.people} person={person} onChange={setPerson} label="Whose key" counts={() => 4}><KeyPair cuts={cutsFor(model, person)} tag="Stranger" settled /></PeopleTabs><p>Small, for phones</p><KeyPair cuts={cutsFor(model, person)} small settled /></Band>
+    <Band labelledBy="b3"><BandHead id="b3" title="KeyTag" /><KeyTag label="What it says" notes={[{ value: 'a', label: 'One', says: 'Something to hand over.', where: 'Where to put it.' }, { value: 'b', label: 'Two', says: 'Something longer to hand over, which takes more room than the first.', where: 'Somewhere else.' }]} /></Band>
     <Band stopped labelledBy="b2"><BandHead id="b2" title="Stopped: every kind of cut"><p>Looser, same, not tested, waiting and stricter.</p></BandHead><KeyPair cuts={LOOSER} tag="Another user" settled /><p>KeySingle</p><KeySingle cuts={cutsFor(today, 'stranger', { opens: true })} tag="Stranger" /></Band>
     <Section title="PermissionChart and PermissionDetail" intro="Select a lock." tools={chart.tools}><PermissionChart model={model} person={person} onPerson={setPerson} onOpen={setAt} {...chart} /><PermissionDetail model={model} at={at} onMove={setAt} onClose={() => setAt(null)} /></Section>
     <Section title="ExposureList"><ExposureList things={report.today.things} model={today} /></Section>

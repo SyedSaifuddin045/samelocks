@@ -112,16 +112,20 @@ export async function seed(w: World, userIds: Set<string>): Promise<Prepared> {
   // Checks such as "end after start" say nothing about who may act, but they reject made-up rows. Both copies drop them.
   const checks = (await w.db.query<{ sql: string }>(`select format('alter table %s drop constraint %I', conrelid::regclass, conname) as sql from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conrelid <> 0 and coninhcount = 0`)).rows
   for (const c of checks) await w.db.exec(c.sql)
-  await w.db.exec('set session_replication_role = replica')
+  // One transaction, so every `now()` is the same moment. Otherwise a rule such as "sent after you joined" depends on how fast we are.
+  await w.db.exec('set session_replication_role = replica; begin')
   for (const p of plans) for (const who of rowHolders(plans, userIds, p)) {
     const sql = insertSql(plans, userIds, w, p, who)
     if (!sql) { unseeded.set(p.table, 'could not invent a valid row'); continue }
+    await w.db.exec('savepoint one_row')
     try { await w.db.exec(sql) } catch (e) {
+      await w.db.exec('rollback to savepoint one_row')
       // Some tables allow one row only. The owner has it, which is enough unless people try to raise themselves here.
       if (who !== 'owner' && (e as { code?: string }).code === '23505' && !powerColumns(p, userIds).length) continue
       unseeded.set(p.table, (e as Error).message)
     }
   }
+  await w.db.exec('commit')
   // These people signed up long ago.
   if (await hasSignupStep(w)) await w.db.exec(`insert into private.signups (user_id) values ${Object.values(w.ids).map((id) => `(${lit(id)})`).join(', ')} on conflict do nothing`)
   await w.db.exec('set session_replication_role = origin')

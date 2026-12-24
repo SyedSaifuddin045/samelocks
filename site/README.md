@@ -39,7 +39,7 @@ All are read on the server only, and none is needed to run the site.
 | `PROBE_KEY` | Publishable key of that backend | no |
 | `PROBE_OWNER_EMAIL`, `PROBE_OWNER_PASSWORD` | A test account there that owns the test rows | password: yes |
 | `PROBE_OTHER_EMAIL`, `PROBE_OTHER_PASSWORD` | A second test account there | password: yes |
-| `SITE_URL` | Address of the site, read during the build, for the share image | no |
+| `SITE_URL` | Address of the site, read during the build, for the share image, `/agents` and `/llms.txt` | no |
 
 Use test accounts that exist for this only. The live check needs a deployed Crewboard sample whose tables match `data/probe-plan.json`.
 
@@ -55,10 +55,10 @@ The browser tests start the built site on port 4311, and a small stand-in for th
 
 ## Deploy it
 
-From this folder, on the free plan:
+From this folder, on the free plan. The build also makes the files that `/api/check` runs, in `packages/cli/dist`.
 
 ```bash
-export SITE_URL=https://samelocks.amplify.app # used in shared links and pictures
+export SITE_URL=https://samelocks.amplify.app # used in shared links, pictures and the instructions for AI agents
 npx @aws-amplifygen3/adapter-nextjs && node scripts/amplify-routes.mjs
 aws amplifygen3 deploy --prebuilt --env preview --region us-east-1 --cli-connect-timeout 100
 ```

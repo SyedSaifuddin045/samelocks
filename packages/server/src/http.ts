@@ -12,11 +12,14 @@ export const handler = (fn: (req: Request) => Promise<Response>) => async (req: 
   }
 }
 
-/** A brake per visitor and server instance. Amplify's firewall is the real limit. */
+/** Only good enough for a brake: someone determined can send a false address. The daily budget is the real limit. */
+export const visitorOf = (req: Request) => req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+
+/** A brake per visitor and server instance. */
 export function limiter(max: number, windowMs: number) {
   const seen = new Map<string, number[]>()
   return (req: Request) => {
-    const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown', now = Date.now()
+    const who = visitorOf(req), now = Date.now()
     const recent = (seen.get(who) ?? []).filter((t) => now - t < windowMs)
     if (recent.length >= max) throw new Refusal(429, 'slow_down', 'Too many requests. Try again in a minute.')
     seen.set(who, [...recent, now])

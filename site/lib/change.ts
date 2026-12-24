@@ -57,7 +57,9 @@ export function describe(r: ChangeReport, { word = 'change', deploy = false }: {
   switch (r.outcome) {
     case 'opens': {
       const ways = looser.some((x) => x.acts.some(isWay)) || r.added.some((e) => e.level === 'promotable'), open = looser.filter((x) => !x.acts.some(isWay)), stranger = open.some((x) => x.persons.includes('stranger')) || r.added.some((e) => e.level === 'unlocked' && e.stranger.length), things = [...new Set([...open.map((x) => x.thing), ...r.added.filter((e) => BAD[e.level]).map((e) => e.name)])]
-      const mean = ways ? 'let people give themselves more power' : stranger ? `open ${names(things)} to the public` : open.length && open.every((x) => x.persons.every((p) => p === 'owner' || p === 'admin')) ? `let ${people([...new Set(open.flatMap((x) => x.persons))]).toLowerCase()} do more in ${names(things)}` : `open ${names(things)} to other users`
+      // The answer agents get says the same: people reaching their own rows is usually the point.
+      if (!ways && open.length && !r.added.some((e) => BAD[e.level]) && open.every((x) => x.persons.every((p) => p === 'owner' || p === 'admin'))) return { title: `${people([...new Set(open.flatMap((x) => x.persons))])} can do more with this ${word}.`, lead: `They could not do this before. That is fine if it is what you want.${un.length ? ' Part of it could not be tested.' : ''}`, rows, notes, foot, bad: false }
+      const mean = ways ? 'let people give themselves more power' : stranger ? `open ${names(things)} to the public` : `open ${names(things)} to other users`
       return { title: 'This lets someone new in.', lead: `Do not ${verb} it unless you mean to ${mean}.`, rows, notes, foot, bad: true }
     }
     case 'review': return { title: 'Nobody new got in with our rows, but look at this.', lead: un.length ? 'Part of it could not be tested either.' : '', rows, notes, foot, bad: false }

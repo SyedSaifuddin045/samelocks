@@ -9,9 +9,12 @@
     "./client": "./src/client.ts",
     "./worker": "./src/worker.ts",
     "./attack": "./src/attack.ts",
-    "./types": "./src/types.ts",
     "./bundle": "./src/bundle.ts",
-    "./moved": "./src/moved.ts"
+    "./moved": "./src/moved.ts",
+    "./node": "./src/node.ts",
+    "./node-source": "./src/node-source.ts",
+    "./pick": "./src/pick.ts",
+    "./types": "./src/types.ts"
   },
   "scripts": {
     "template": "node scripts-template.mjs",

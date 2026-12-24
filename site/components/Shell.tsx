@@ -20,7 +20,8 @@ export function Shell({ here, nav, children, home = false }: { here?: string; na
     </header>
     <main id="main" tabIndex={-1}>{children}</main>
     <footer className="foot"><div className="wrap">
-      <p>Tested on simulated copies in your browser. <Link href="/how-we-know">How we know</Link></p>
+      <p>Tested on simulated copies, never on your real database. <Link href="/how-we-know">How we know</Link></p>
+      <p><Link href="/agents">For AI agents</Link></p>
       <p><a href={REPO_URL} target="_blank" rel="noreferrer">Source code</a>, Apache-2.0. Not affiliated with AWS, Supabase, Lovable, Bolt or Replit.</p>
     </div></footer>
   </div>

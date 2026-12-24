@@ -7,9 +7,9 @@
   "scripts": {
     "pack": "node scripts/pack.mjs",
     "dev": "npm run pack && next dev",
-    "build": "npm run pack && next build",
+    "build": "npm run pack && npm run build:check --prefix .. && next build",
     "start": "next start",
-    "samples": "node scripts/record.mts",
+    "samples": "node scripts/record.mts && node scripts/record-agent.mts",
     "test": "vitest run",
     "typecheck": "npm run pack && next typegen && tsc --noEmit",
     "e2e": "npm run build && playwright test"

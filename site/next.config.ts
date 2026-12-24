@@ -33,6 +33,8 @@ const config: NextConfig = {
   transpilePackages: ['@samelocks/engine', '@samelocks/server'],
   turbopack: { root: path.join(import.meta.dirname, '..') },
   outputFileTracingRoot: path.join(import.meta.dirname, '..'),
+  // The check that agents ask for runs in a thread, from files that `npm run build:check` makes.
+  outputFileTracingIncludes: { '/api/check': ['../packages/cli/dist/check-worker.mjs', '../packages/cli/dist/*.wasm', '../packages/cli/dist/*.data', '../packages/cli/dist/*.tar.gz'] },
   poweredByHeader: false,
   // Next.js would otherwise write an AGENTS.md here while developing.
   agentRules: false,

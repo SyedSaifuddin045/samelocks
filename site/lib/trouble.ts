@@ -29,6 +29,7 @@ export const TROUBLE = {
   no_rules: t('no_rules', 'no-lock', false, 'This database has no row rules, so the app’s own code decides who gets in.', 'We test rules inside the database and cannot check that code. Add row level security to your tables, then try again.'),
   no_migrations: t('no_migrations', 'missing', false, 'This app’s database rules are not in the repo.', 'Run this in the project, commit the `supabase/migrations` folder, and try again.', 'supabase db pull'),
   slow_down: t('slow_down', 'waiting', true, 'Too many requests. Try again in a minute.', 'The samples need no download, so they still run.'),
+  daily_limit: t('daily_limit', 'waiting', false, 'Today’s share of reading repos is used up, for everyone together.', 'The site runs on a free plan, so there is a limit for each day. Try again tomorrow. The samples need no download, so they still run.'),
   failed: t('failed', 'broken', true, 'Something went wrong on our side. The samples still work.', 'Try again in a minute.'),
   offline: t('offline', 'offline', true, 'You are offline, so we cannot read the repo.', 'Reconnect and we carry on by ourselves. A check that has already started will finish in this tab.'),
 } satisfies Record<string, Trouble>
@@ -39,8 +40,8 @@ export function fromServer(code: unknown, message: unknown): Trouble {
   const known = typeof code === 'string' && Object.hasOwn(TROUBLE, code) ? TROUBLE[code as RepoTrouble] : undefined
   const said = typeof message === 'string' && message.length < 400 ? message : ''
   if (!known) return code === 'bad_url' ? { ...TROUBLE['not-a-repo'], what: said || TROUBLE['not-a-repo'].what } : TROUBLE.failed
-  // These two hold the next step inside the message, which the page shows on its own line.
-  return known.code === 'no_migrations' || known.code === 'no_rules' || known.code === 'github_down' || !said ? known : { ...known, what: said }
+  // These hold the next step inside the message, which the page shows on its own line.
+  return known.code === 'no_migrations' || known.code === 'no_rules' || known.code === 'github_down' || known.code === 'daily_limit' || !said ? known : { ...known, what: said }
 }
 export class Failed extends Error {
   readonly trouble: Trouble

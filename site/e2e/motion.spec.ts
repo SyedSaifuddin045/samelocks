@@ -13,6 +13,14 @@ test('home: another person has another key, and pointing at a name says what it 
   const after = await top(page).getAttribute('d'); expect(after!.length).toBeGreaterThan(before!.length); expect(after).not.toContain('NaN')
   expect(await jumps(page)).toBeLessThan(0.01)
 })
+test('home: only the part pointed at is picked out', async ({ page }) => {
+  await page.goto('/'); const keys = page.locator('.k-l .key-pair').first(), places = page.locator('.k-l .key-place'), n = await places.count(); expect(n).toBeGreaterThan(3); await expect(keys.locator('.key-bracket')).toHaveCount(n)
+  await expect(keys.locator('.key-piece')).toHaveCount(0)
+  for (const i of [0, 2]) {
+    await places.nth(i).hover(); await expect(keys.locator('.key-piece')).toHaveCount(2); await expect(keys.locator('.key-label.hot')).toHaveCount(1); await expect(keys.locator('.key-label.dim')).toHaveCount(n - 1); await expect(keys.locator('.key-body').first()).toHaveCSS('opacity', '0.34')
+    const under = (await places.nth(i).boundingBox())!; for (const piece of await keys.locator('.key-piece').all()) { const at = (await piece.boundingBox())!, mid = at.x + at.width / 2; expect(mid).toBeGreaterThan(under.x); expect(mid).toBeLessThan(under.x + under.width) }
+  }
+})
 test('home: a tap works as pointing does', async ({ browser }) => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }), p = await c.newPage(); await p.goto('/')
   await p.locator('.k-s .key-place').first().tap(); await expect(p.locator('.hero .swap > .on')).toContainText('nothing from invoices'); await c.close()

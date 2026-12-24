@@ -3,10 +3,10 @@ import { buildCatalog, type Catalog } from './catalog.ts'
 import { expose, readFacts, unsettled, type Exposure, type Facts } from './exposure.ts'
 import { unsupported } from './rules.ts'
 import { openPostgres, type Opened, type PostgresOptions, type Problem } from './postgres.ts'
-import { loadTarget, type LoadError, type World } from './simulate.ts'
+import { loadSource, loadTarget, type LoadError, type World } from './simulate.ts'
 import { parseFile } from './sql.ts'
 import { Tracer } from './trace.ts'
-import { USER_ID_NAMES } from './translate.ts'
+import { translate, USER_ID_NAMES } from './translate.ts'
 import { PROMOTIONS, cellKey, type Callable, type Grid, type SqlFile, type Translation, type Verdict } from './types.ts'
 
 /**
@@ -17,8 +17,11 @@ export interface ChangeInput {
   translation: Pick<Translation, 'files' | 'userIds' | 'callables'> & {
     /** Set by `checkPostgres()` for an app that is not on Amplify. */
     postgres?: PostgresOptions
+    /** The files are an original Supabase project, and the change is Supabase SQL. */
+    supabase?: true
   }
-  change: string
+  /** One migration, or several that will be applied together. Several are judged by where they end up, not step by step. */
+  change: string | SqlFile[]
   /** The migration's own path, when it has one. Used in errors. */
   path?: string
 }
@@ -52,12 +55,15 @@ export const PROBLEMS: Record<Problem, string> = {
 }
 export const ASSUMED = 'The SQL does not say which role your app connects as. We tried one that does not own the tables. If your app connects as the role that owns them, row rules do not hold it back unless they are forced.'
 
+/** A new migration runs last, whatever it is called. The original is loaded in name order, so it needs a name that sorts last. */
+const LAST = /^\uffff\d+\//, last = (at: number, path: string) => `\uffff${String(at).padStart(6, '0')}/${path}`
+
 /** Statements that would step outside the test, or that Amplify refuses. */
-async function refuse(FILE: string, sql: string, empty: boolean, postgres: boolean): Promise<LoadError[]> {
+async function refuse(FILE: string, sql: string, empty: boolean, anything: boolean): Promise<LoadError[]> {
   const stmts = await parseFile({ path: FILE, sql })
   if (!stmts.length && !empty) return [{ file: FILE, line: 1, statement: '', message: 'There is no SQL here to test.' }]
   return stmts.flatMap((s) => {
-    const why = postgres ? null : s.kind === 'TransactionStmt' ? 'Amplify already runs each migration as one transaction, and refuses begin and commit.'
+    const why = anything ? null : s.kind === 'TransactionStmt' ? 'Amplify already runs each migration as one transaction, and refuses begin and commit.'
       : s.kind === 'VariableSetStmt' ? 'Settings such as role and row_security cannot be tested here. Remove this line.' : unsupported(s)
     return why ? [{ file: FILE, line: s.line, statement: s.text.slice(0, 120), message: why }] : []
   })
@@ -92,22 +98,31 @@ export const present = (callables: Callable[], facts: Facts): Callable[] => [
 ]
 
 export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 'after', key: string, cell: Grid[string]) => void): Promise<ChangeReport> {
-  const { userIds: knownIds, callables: known } = input.translation, FILE = input.path ?? 'your change'
-  const failed = (errors: LoadError[]): ChangeReport => ({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors, userIds: knownIds, callables: known })
-  const refused = await refuse(FILE, input.change, !!input.path, !!input.translation.postgres)
+  const { userIds: knownIds, callables: known } = input.translation, supabase = !!input.translation.supabase
+  const given = typeof input.change === 'string' ? [{ path: input.path ?? 'your change', sql: input.change }] : input.change
+  const steps = given.map((s, i) => ({ path: supabase ? last(input.translation.files.length + i, s.path) : s.path, sql: s.sql })), mineOnly = new Set(steps.map((s) => s.path))
+  const place = (s: { file: string; line: number }) => `line ${s.line}${steps.length > 1 ? ` of ${s.file.replace(LAST, '')}` : ''}`
+  const failed = (errors: LoadError[]): ChangeReport => ({ outcome: 'failed', before: {}, after: {}, verdicts: {}, added: [], notes: [], errors: errors.map((e) => ({ ...e, file: e.file.replace(LAST, '') })), userIds: knownIds, callables: known })
+  const refused = (await Promise.all(steps.map((s) => refuse(s.path, s.sql, !!input.path, !!input.translation.postgres || supabase)))).flat()
   if (refused.length) return failed(refused)
-  const files = [...input.translation.files, { path: FILE, sql: input.change }]
+  const files = [...input.translation.files, ...steps]
   const worlds: World[] = []
   try {
     const plain = input.translation.postgres
-    let a: World, b: World, was0: Opened | undefined, is0: Opened | undefined
+    let a: World, b: World, was0: Opened | undefined, is0: Opened | undefined, original: { userIds: Translation['userIds']; callables: Callable[] } | undefined
     if (plain) {
       was0 = await openPostgres(input.translation.files, plain); worlds.push(a = was0.w)
       // The same role both times, even if the change adds one that looks more likely.
       is0 = await openPostgres(files, { connectsAs: was0.w.app?.roles.user === 'samelocks_owner' ? 'owner' : (was0.w.app?.roles.user ?? plain.connectsAs) }); worlds.push(b = is0.w)
-      const mine = b.errors.filter((e) => e.file === FILE)
+      const mine = b.errors.filter((e) => mineOnly.has(e.file))
       if (mine.length) return failed(mine)
-      if (is0.problem) return failed([{ file: FILE, line: 0, statement: '', message: PROBLEMS[is0.problem] }])
+      if (is0.problem) return failed([{ file: steps[0]?.path ?? '', line: 0, statement: '', message: PROBLEMS[is0.problem] }])
+    } else if (input.translation.supabase) {
+      worlds.push(a = await loadSource(input.translation.files)); worlds.push(b = await loadSource(files))
+      const mine = b.errors.filter((e) => mineOnly.has(e.file))
+      if (mine.length) return failed(mine)
+      original = await translate(files, { source: b })
+      for (const w of worlds) await w.db.exec('reset role; set session_replication_role = origin')
     } else {
       a = await loadTarget(input.translation.files); worlds.push(a)
       if (a.errors.length) return failed(a.errors)
@@ -117,10 +132,10 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
     // Each request to Amplify starts a new session, so a setting left behind by a migration must not reach the attack.
     for (const w of worlds) await w.db.exec(`set search_path = "$user", public, extensions; set row_security = on`)
 
-    const { userIds: ids, callables } = is0 ?? await understand(input.translation, await buildCatalog((await Promise.all(files.map(parseFile))).flat()), (f) => f === FILE), statements = await parseFile({ path: FILE, sql: input.change }), userIds = new Set(Object.keys(ids))
+    const { userIds: ids, callables } = is0 ?? original ?? await understand(input.translation, await buildCatalog((await Promise.all(files.map(parseFile))).flat()), (f) => mineOnly.has(f)), statements = (await Promise.all(steps.map(parseFile))).flat(), userIds = new Set(Object.keys(ids))
     const was = await readFacts(a, userIds), is = await readFacts(b, userIds)
     const now = present(callables, is)
-    const before = await attack(a, userIds, present(was0?.callables ?? input.translation.callables, was), (k, c) => onCell?.('before', k, c))
+    const before = await attack(a, userIds, present(was0?.callables ?? original?.callables ?? input.translation.callables, was), (k, c) => onCell?.('before', k, c))
     const after = await attack(b, userIds, now, (k, c) => onCell?.('after', k, c))
 
     const thing = (key: string) => key.split('.').slice(0, -2).join('.')
@@ -135,9 +150,11 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
     const added = expose(is, after, now, true, new Set([...is.kinds].filter(([n, k]) => was.kinds.get(n) !== k).map(([n]) => n)))
     const notes = explain(was, is, after, verdicts)
     for (const s of statements) {
-      if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'MergeStmt', 'SelectStmt', 'CallStmt', 'TruncateStmt'].includes(s.kind)) notes.push({ what: `line ${s.line}: changes data`, why: 'We test rules, not your real rows. If this fills in roles, owners or members, check who it gives access to.' })
-      if (s.kind === 'DoStmt') notes.push({ what: `line ${s.line}: DO block`, why: 'We tested its result on empty tables. With real rows it may do something else.' })
+      if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'MergeStmt', 'SelectStmt', 'CallStmt', 'TruncateStmt'].includes(s.kind)) notes.push({ what: `${place(s)}: changes data`, why: 'We test rules, not your real rows. If this fills in roles, owners or members, check who it gives access to.' })
+      if (s.kind === 'DoStmt') notes.push({ what: `${place(s)}: DO block`, why: 'We tested its result on empty tables. With real rows it may do something else.' })
     }
+    // The original leaves these out when it loads, so without a note they would look tested.
+    if (supabase) for (const s of statements) if (unsupported(s)) notes.push(/\b(policy|grant|revoke|row\s+level|storage)\b/i.test(s.text) ? { what: `${place(s)}: not tested`, why: 'This sets access to something other than your tables, views and functions, such as stored files. We cannot test that.' } : { what: `${place(s)}: left out`, why: 'This does not run in our copy, so we tested everything else without it.' })
     // Part of the app did not load, so nothing here can be called clear.
     if (b.errors.length) notes.push({ what: 'the project itself', why: `${b.errors.length === 1 ? 'One statement' : `${b.errors.length} statements`} in the project did not run here, so this was tested against only part of it.` })
     if (is0?.facts.roleFrom === 'assumed') notes.push({ what: 'the role your app connects as', why: ASSUMED })
@@ -160,7 +177,7 @@ export async function testChanges(base: ChangesInput['base'], later: ChangesInpu
     const report = await testChange({ translation, change: sql, path }, (side, key, cell) => onCell?.(path, side, key, cell))
     out.push({ path, report })
     if (report.outcome === 'failed') break
-    translation = { ...translation, files: [...translation.files, { path, sql }], userIds: report.userIds, callables: report.callables }
+    translation = { ...translation, files: [...translation.files, { path: translation.supabase ? last(translation.files.length, path) : path, sql }], userIds: report.userIds, callables: report.callables }
   }
   return out
 }

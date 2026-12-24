@@ -15,7 +15,8 @@
 .key-ring { fill: none; stroke: var(--ring); stroke-width: 6; stroke-linecap: round; }
 .key-ring.s { stroke-width: 4; }
 .key-tag { fill: var(--sheet); }
-.key-top, .key-bottom { transition: transform var(--slow) var(--snap); }
+.key-top, .key-bottom { transition: transform var(--slow) var(--snap), opacity var(--quick); }
+.key-body { transition: transform var(--slow) var(--snap), opacity 200ms; }
 .settled .key-top { transform: translateY(6px); }
 .settled .key-bottom { transform: translateY(-6px); }
 .k-s .settled .key-top { transform: translateY(3px); }
@@ -27,13 +28,25 @@
 /* Pointing at a name pulls the keys apart, so its cuts can be seen. */
 .key-pair.apart .key-top, .k-s .key-pair.apart .key-top { transform: translateY(-5px); }
 .key-pair.apart .key-bottom, .k-s .key-pair.apart .key-bottom { transform: translateY(5px); }
-.key-label { transition: opacity var(--quick); }
-.key-label.dim { opacity: 0.55; }
-.key-label.hot { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.key-label.dim { opacity: 0.45; }
+.key-label { transform-box: fill-box; transform-origin: left center; transition: opacity var(--quick), transform 220ms var(--snap); }
+.key-label.mid, .key-label.s { transform-origin: center; }
+.key-label.hot { transform: scale(1.16); }
+/* Everything but the piece in question steps back, so there is no doubt which cuts belong to the name. */
+.apart .key-body { opacity: 0.34; }
+.key-piece { fill: var(--brass-bright); stroke: var(--sheet); stroke-width: 2.5; stroke-linejoin: round; }
+.k-s .key-piece { stroke-width: 1.6; }
+.key-lift { transform: scale(1.12); animation: lift 260ms var(--snap); }
+@keyframes lift { from { transform: scale(1); } }
+.key-gap { fill: var(--enamel); }
+.stopped .key-gap { fill: var(--stop); }
+/* The piece is already cut, so its marks are there at once. */
+.key-lift .key-stricter, .key-lift .key-looser { animation: none; }
+.key-bracket { fill: none; stroke: var(--sheet); stroke-width: 1.5; opacity: 0.4; transition: opacity var(--quick); }
+.apart .key-bracket { opacity: 0; }
 .key-place { fill: transparent; cursor: default; }
 .key-place.pick { cursor: pointer; }
-.key-spot { fill: var(--sheet); opacity: 0; transition: opacity var(--quick); pointer-events: none; }
-.key-spot.on { opacity: 0.16; }
+.key-spot { fill: var(--sheet); opacity: 0.12; pointer-events: none; }
 .k-s .key-spot { display: none; }
 /* The name tag hangs from the ring, so it swings when the keys are handled. */
 .key-sway { animation: sway 1500ms ease-out; }
