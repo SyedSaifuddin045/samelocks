@@ -29,3 +29,19 @@ The published version also passes all 122 browser tests and the unit tests (engi
 
 - Safari itself, real phones and screen readers. WebKit is Safari's engine, not Safari.
 - Many visitors at once.
+
+## The web check for AI agents, on the preview
+
+24 December 2026, on the free plan. Not on the public address yet.
+
+| Asked | Answer | Time |
+|---|---|---|
+| Crewboard with a new table and no row rules | `problems` | 5.7 s |
+| The same with the rule added | `clear` | 3.2 s |
+| Crewboard as it is | `problems`: invoices | 2.5 s |
+| SQL that does not run | `failed` | 2.8 s |
+| Crewboard moved to Amplify | `problems`: invoices was open before | 3.2 s |
+| A public GitHub repo, twice | `review`, and the saved answer the second time | - |
+| SQL that never ends, and SQL that fills memory | `not_checked`, stopped after 15 s. The site kept working. | 16 s |
+
+**A fault that only showed on AWS:** at first every check was stopped. An ordinary one adds up to 1.3 GB there, against 0.5 GB on a Mac, and our limit was 1 GB. The servers have 2.5 GB, so the limit is now 1.6 GB.
