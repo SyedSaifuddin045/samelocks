@@ -32,7 +32,7 @@ The published version also passes all 122 browser tests and the unit tests (engi
 
 ## The web check for AI agents, on the preview
 
-24 December 2026, on the free plan. Not on the public address yet.
+24 December 2026, on the free plan. First on the preview, then published the same day as commit `2f0f5a4` and asked again there, with the same answers. The runaway SQL was only tried on the preview.
 
 | Asked | Answer | Time |
 |---|---|---|
