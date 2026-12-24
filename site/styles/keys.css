@@ -13,7 +13,8 @@
 .key-pending { fill: var(--sheet); opacity: 0.6; }
 .key-line { fill: none; stroke: var(--brass-deep); stroke-width: 2.5; stroke-linecap: round; }
 .key-ring { fill: none; stroke: var(--ring); stroke-width: 6; stroke-linecap: round; }
-.key-ring.s { stroke-width: 4; }
+.key-ring.s { stroke-width: 4; transition: transform var(--slow) var(--snap); }
+.apart .key-ring.s { transform: translateY(2.5px) scaleY(1.19); }
 .key-tag { fill: var(--sheet); }
 .key-top, .key-bottom { transition: transform var(--slow) var(--snap), opacity var(--quick); }
 .key-body { transition: transform var(--slow) var(--snap), opacity 200ms; }
@@ -27,15 +28,27 @@
 .k-s { display: none; }
 /* Pointing at a name pulls the keys apart, so its cuts can be seen. */
 .key-pair.apart .key-top, .k-s .key-pair.apart .key-top { transform: translateY(-5px); }
-.key-pair.apart .key-bottom, .k-s .key-pair.apart .key-bottom { transform: translateY(5px); }
+.key-pair.apart .key-bottom { transform: translateY(5px); }
+/* Room for the second row of names, which sits close to the lower key on a phone. */
+.k-s .key-pair.apart .key-bottom { transform: translateY(10px); }
 .key-label.dim { opacity: 0.45; }
-.key-label { transform-box: fill-box; transform-origin: left center; transition: opacity var(--quick), transform 220ms var(--snap); }
-.key-label.mid, .key-label.s { transform-origin: center; }
+/* A person gets nothing from these, so the names they can open stand out. */
+.key-label.shut { fill: var(--waiting); }
+.stopped .key-label.shut { fill: var(--sheet); }
+/* Each name is drawn from its own middle or start, so it grows in place in every browser. */
+.key-label { transition: opacity var(--quick), transform 220ms var(--snap); }
 .key-label.hot { transform: scale(1.16); }
 /* Everything but the piece in question steps back, so there is no doubt which cuts belong to the name. */
 .apart .key-body { opacity: 0.34; }
-.key-piece { fill: var(--brass-bright); stroke: var(--sheet); stroke-width: 2.5; stroke-linejoin: round; }
-.k-s .key-piece { stroke-width: 1.6; }
+.key-piece { fill: var(--brass-bright); stroke: var(--sheet); stroke-width: 1; stroke-linejoin: round; }
+.key-none { fill: var(--ink); font: 500 var(--size-key-label) var(--mono); }
+/* The teeth are what opens, so they catch the light: once when a person's keys come out, and brightest in the piece pointed at. */
+.key-tooth { --glint: 5.5; fill: none; stroke: var(--sheet); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; opacity: 0.6; pointer-events: none; animation: glint 1100ms ease-out backwards; }
+.key-lift .key-tooth { fill: var(--sheet); fill-opacity: 0.22; stroke-width: 4.5; opacity: 1; animation: glint-near 420ms ease-out backwards; }
+.k-s .key-tooth { --glint: 2.2; stroke-width: 0.8; stroke-linecap: butt; }
+.k-s .key-lift .key-tooth { stroke-width: 2; }
+@keyframes glint { 0% { opacity: 0; } 22%, 45% { opacity: 1; stroke-width: var(--glint); fill: color-mix(in srgb, var(--sheet) 45%, transparent); } }
+@keyframes glint-near { 0% { opacity: 0; } 45% { fill-opacity: 0.85; } }
 .key-lift { transform: scale(1.12); animation: lift 260ms var(--snap); }
 @keyframes lift { from { transform: scale(1); } }
 .key-gap { fill: var(--enamel); }
