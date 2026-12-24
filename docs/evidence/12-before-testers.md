@@ -1,6 +1,6 @@
 # 12. Full test before the first testers
 
-24 December 2026. The live site (commit `2f0f5a4`) was tested end to end and reviewed for design and frontend. The faults found were then fixed and tested on a laptop. **The fixes are not on the live site until the next deploy.**
+24 December 2026. The live site (commit `2f0f5a4`) was tested end to end and reviewed for design and frontend. The faults found were then fixed and tested on a laptop. The fixes, commit `92f8c43`, were deployed to the preview, tested there, and published the same day.
 
 ## Tested on the live site
 
@@ -31,6 +31,20 @@ The zips of all three samples, copied over their projects, install, type-check a
 Of the 17 new browser tests, 16 fail on the old build, as they should. The other checks something that was already right.
 
 Two tests that depend on timing failed once while the computer was overloaded, and passed when repeated: "stops SQL that never ends" and "reduced motion".
+
+## After publishing, on the live site
+
+| What | Result |
+|---|---|
+| 20 browser tests: all three samples in Chromium, WebKit and Firefox, and the main fixes | Pass |
+| A shared result, saved and opened | Works, opened in about 1 second |
+| The live attack on Crewboard | 60 of 60 matched |
+| The web check: open table, locked table, broken SQL | `problems`, `clear`, `failed` |
+| Links to the private repo | None found on the three pages that had them |
+
+On the preview, 146 of the browser tests passed. The other 18 could not count there: 10 need a local proxy, 5 asked for agent checks after that day's limit was used up, 2 need the local stand-in for the database, and 1 expects the date that stand-in gives.
+
+**Good to know:** all agent checks share 150 seconds of processor time in 24 hours. A day of heavy testing on the preview used it up.
 
 ## Not tested
 
