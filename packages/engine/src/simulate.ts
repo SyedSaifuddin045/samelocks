@@ -102,7 +102,8 @@ export async function loadSource(files: SqlFile[]): Promise<World> {
     try { await db.exec(s.text) } catch (e) { errors.push({ file: s.file, line: s.line, statement: s.text.slice(0, 120), message: (e as Error).message }) }
   }
   const ids = { owner: '00000000-0000-4000-8000-00000000000a', other: '00000000-0000-4000-8000-00000000000b', admin: '00000000-0000-4000-8000-00000000000c' }
-  await db.exec(`set session_replication_role = replica; insert into auth.users (id, email) values ('${ids.owner}', 'owner@example.com'), ('${ids.other}', 'other@example.com'), ('${ids.admin}', 'admin@example.com'); set session_replication_role = origin;`)
+  // A migration may have left another role in place.
+  await db.exec(`reset session authorization; reset role; set session_replication_role = replica; insert into auth.users (id, email) values ('${ids.owner}', 'owner@example.com'), ('${ids.other}', 'other@example.com'), ('${ids.admin}', 'admin@example.com'); set session_replication_role = origin;`)
   return { db, kind: 'supabase', ids, errors }
 }
 

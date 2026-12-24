@@ -9,6 +9,9 @@
     "./client": "./src/client.ts",
     "./worker": "./src/worker.ts",
     "./attack": "./src/attack.ts",
+    "./node": "./src/node.ts",
+    "./node-source": "./src/node-source.ts",
+    "./pick": "./src/pick.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {

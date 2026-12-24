@@ -173,7 +173,7 @@ export function expose(facts: Facts, grid: Grid, callables: Callable[], complete
       else if (raises.length) set('promotable', `Any signed-in user can give themselves a powerful role by ${raises.join(' or ')} (${PROMOTIONS.map((a) => cell(a, 'other')).find((c) => c?.result === 'allow')!.detail}).${stranger.length || other.length ? ` ${stranger.length ? 'Signed-out visitors' : 'Other users'} can also ${list(stranger.length ? stranger : other)} rows.` : ''}`)
       else if (stranger.length) set('public', `A rule lets anyone, even signed out, ${list(stranger)} rows here. That is fine if it is meant to be public.`)
       else if (other.length) set('shared', `Anyone who signs up can ${list(other)} other people's rows here. That is fine if it is meant to be shared.`)
-      else if (untested.length) set('unknown', 'Some attempts could not be tested, so check this one by hand.')
+      else if (untested.length) set('unknown', facts.locked.has(name) ? 'Some attempts could not be tested, so check this one by hand.' : 'Row rules are not holding anyone back here, and we could not test it, usually because it has no primary key. Treat it as open to anyone who has a grant.')
       else if (rules.length) set('conditional', `Our test users were kept out. These rules can let in people our test rows do not cover: ${rules.map((r) => `"${r}"`).join(', ')}.`)
       else if (seats.length > 1) set('conditional', `Strangers were kept out. Everyone named in ${list(seats)} can get in, so check that each of them should.`)
       else set('private', owner.length ? 'Only the owner got in.' : 'Nobody got in, not even the owner. If the app needs this table, it is missing a grant or a rule.')

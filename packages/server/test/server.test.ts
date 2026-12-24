@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { loadTarget, compare } from '@samelocks/engine'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { fetchRepo, parseUrl, probeRoutes, readReceipt, receiptRoutes, type ProbeResult, type ProbeState, type Rpc } from '../src/index.ts'
+import { fetchRepo, parseUrl, probeRoutes, readReceipt, receiptRoutes, type ProbeResult, type ProbeState, type Receipt, type Rpc } from '../src/index.ts'
 
 function tar(files: Record<string, string>, sha = 'a'.repeat(40)) {
   const block = (name: string, body: string, type = '0') => {
@@ -83,7 +83,7 @@ describe('saved results', () => {
     expect(readReceipt(raised)).toEqual(raised)
     for (const bad of [null, [], {}, { ...good, source: { kind: 'repo', name: 'https://evil' } }, { ...good, cells: {} }, { ...good, cells: undefined, verdicts: { 'a.select.owner': 'same' } }, ...['same', ['allow', 'allow'], ['allow', 'allow', 'same', 'x'], ['allow', 'allow', 'fine'], ['yes', 'allow', 'same'], [['allow'], 'allow', 'same'], ['constructor', 'x', 'same']].map((c) => ({ ...good, cells: { 'a.select.owner': c } })), { ...good, cells: { '<b>.select.owner': ['deny', 'deny', 'same'] } }, { ...good, checklist: { ...good.checklist, carried: -1 } }]) expect(() => readReceipt(bad)).toThrow()
   })
-  it('never records a pass that the grid contradicts', () => { for (const c of [['deny', 'allow', 'looser'], ['allow', 'allow', 'looser'], ['untested', 'deny', 'untested']]) expect(readReceipt({ ...good, cells: { 'a.select.owner': c } }).passed).toBe(false) })
+  it('never records a pass that the grid contradicts', () => { for (const c of [['deny', 'allow', 'looser'], ['allow', 'allow', 'looser'], ['untested', 'deny', 'untested']]) expect((readReceipt({ ...good, cells: { 'a.select.owner': c } }) as Receipt).passed).toBe(false) })
   it('takes exactly the combinations compare() can give', () => {
     const results = ['allow', 'deny', 'untested'] as const, can = new Set<string>()
     for (const a of results) for (const b of results) for (const x of [0, 1, 2]) for (const y of [0, 1, 2]) can.add([a, b, compare({ k: { result: a, detail: '', ...(a === 'allow' && { seen: x + 1 }) } }, { k: { result: b, detail: '', ...(b === 'allow' && { seen: y + 1 }) } }).k].join())

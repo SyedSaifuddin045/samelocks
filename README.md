@@ -31,7 +31,7 @@ A second report, **Nothing lost**, lists every backend feature found, such as fi
 
 The engine can also report who can get in today, and test whether a new migration lets anyone new in. See [access checks](docs/access-checks.md).
 
-The engine is designed to run in the visitor's browser, so checking an app needs no AWS account.
+The engine is designed to run in the visitor's browser, so checking an app needs no AWS account. AI agents and scripts can use it too, through one web request or a command line. See [agent access](docs/agent-access.md).
 
 ## What we have tested
 
