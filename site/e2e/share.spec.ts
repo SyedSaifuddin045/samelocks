@@ -25,8 +25,10 @@ test.describe('sharing a result', () => {
   test('the store is down', async ({ page }) => { await page.goto('/r/brokenbroken'); await expect(h1(page)).toHaveText('We could not open this result.'); await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible() })
 })
 
-const AT = '2026-12-23T18:42:00Z', result = (off = 0) => { const cells = Object.fromEntries(Object.entries(plan.expected).map(([k, v], i) => [k, { result: i < off ? (v === 'allow' ? 'deny' : 'allow') : v, expected: v, status: 200 }])); return { cells, matched: 60 - off, total: 60, ms: 17_200 } }
-const last = (off = 0) => ({ finished_at: AT, result: result(off) }), soon = () => new Date(Date.now() + 6 * 60_000 - 5000).toISOString()
+const AT = '2026-12-23T18:42:00Z'
+/** A finished run. AWS refuses `off` people it should let in, and lets in `open` people it should refuse. */
+const result = (off = 0, open = 0) => { const cells = Object.fromEntries(Object.entries(plan.expected).map(([k, v]) => { const flip = v === 'allow' ? off-- > 0 : open-- > 0; return [k, { result: flip ? (v === 'allow' ? 'deny' : 'allow') : v, expected: v, status: 200 }] })); return { cells, matched: Object.values(cells).filter((c) => c.result === c.expected).length, total: 60, ms: 17_200 } }
+const last = (off = 0, open = 0) => ({ finished_at: AT, result: result(off, open) }), soon = () => new Date(Date.now() + 6 * 60_000 - 5000).toISOString()
 const probe = (page: Page, ...states: object[]) => page.route('**/api/probe', (r) => r.fulfill({ json: states.length > 1 ? states.shift() : states[0] }))
 test.describe('the live check', () => {
   test('the last run', async ({ page }) => { await probe(page, { state: 'done', last: last(), next_at: null }); await page.goto('/aws'); await expect(h1(page)).toHaveText('60 of 60 matched on AWS.'); await expect(page.locator('.band')).toContainText('17 seconds'); await expect(page.getByRole('button', { name: 'Attack it again now' })).toBeEnabled(); await expect(page.locator('.legend')).toContainText('Does not match') })
@@ -37,7 +39,13 @@ test.describe('the live check', () => {
   })
   test('someone else just ran it', async ({ page }) => { await probe(page, { state: 'done', last: last(), next_at: null }, { state: 'done', last: last(), next_at: soon() }); await page.goto('/aws'); await page.getByRole('button', { name: 'Attack it again now' }).click(); await expect(page.locator('.band')).toContainText('A new check can start every 10 minutes, for everyone together.') })
   test('it did not finish, with and without an earlier one', async ({ page }) => { await probe(page, { state: 'failed', last: last(), next_at: soon() }); await page.goto('/aws'); await expect(h1(page)).toHaveText('The live check did not finish.'); await expect(page.locator('.band')).toContainText('60 of 60 matched'); await page.unrouteAll(); await probe(page, { state: 'failed', last: null, next_at: soon() }); await page.reload(); await expect(page.locator('.band')).toContainText('No earlier check finished either') })
-  test('one does not match', async ({ page }) => { await probe(page, { state: 'done', last: last(1), next_at: null }); await page.goto('/aws'); await expect(h1(page)).toHaveText('59 of 60 matched on AWS.'); await expect(page.locator('.band')).toContainText('Trust AWS over our simulation.') })
+  test('one does not match', async ({ page }) => { await probe(page, { state: 'done', last: last(1), next_at: null }); await page.goto('/aws'); await expect(h1(page)).toHaveText('59 of 60 matched on AWS.'); await expect(page.locator('.band')).toContainText('AWS refused it. Trust AWS over our simulation.'); await expect(page.locator('.band.stopped')).toHaveCount(0) })
+  test('AWS lets in someone it should refuse: red, and said first', async ({ page }) => {
+    await probe(page, { state: 'done', last: last(2, 1), next_at: null }); await page.goto('/aws'); await expect(h1(page)).toHaveText('AWS let someone in who should have been kept out.'); await expect(page.locator('.band.stopped')).toContainText('57 of 60 matched.')
+    await expect(page.locator('.legend')).toContainText('AWS let someone in'); await expect(page.locator('.legend')).toContainText('Does not match'); const cell = page.getByRole('button', { name: /Expected: stays shut\. AWS: opens\. AWS let someone in\./ }); await expect(cell).toBeVisible(); await cell.click(); await expect(page.getByRole('dialog')).toContainText('the browser check expected a refusal')
+    // An unfinished newer run must not hide it.
+    await page.unrouteAll(); await probe(page, { state: 'failed', last: last(0, 1), next_at: null }); await page.reload(); await expect(h1(page)).toHaveText('The live check did not finish.'); await expect(page.locator('.band')).toContainText('AWS let someone in who should have been kept out')
+  })
   test('no answer: asks again by itself, then says so', async ({ page }) => { let n = 0; await page.route('**/api/probe', (r) => { n++; return r.abort() }); await page.goto('/aws'); await expect(h1(page)).toHaveText('We could not reach the live check.', { timeout: 20_000 }); expect(n).toBe(4) })
   test('not set up on this copy', async ({ page }) => { await page.goto('/aws'); await expect(h1(page)).toHaveText('The live check is not set up here.'); await expect(page.getByRole('link', { name: 'Check Crewboard' })).toBeVisible() })
 })

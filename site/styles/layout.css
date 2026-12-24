@@ -6,7 +6,8 @@
 .top { display: flex; align-items: center; gap: var(--s-5); min-height: 72px; width: 100%; }
 .mark { display: inline-flex; align-items: center; gap: 11px; font-weight: 700; font-size: var(--size-20); color: var(--ink); text-decoration: none; min-height: 44px; }
 .mark svg { width: 28px; height: 26px; flex: none; }
-.top .here { color: var(--slate); padding-left: var(--s-5); border-left: 1px solid var(--rule); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .here { color: var(--slate); padding-left: var(--s-5); border-left: 1px solid var(--rule); min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.only-s { display: none; }
 .top nav { margin-left: auto; display: flex; gap: var(--s-5); align-items: center; white-space: nowrap; }
 .top nav a { display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -109,6 +110,9 @@ main:has(.blank, .blank-page, .run-chart) { min-height: 100vh; }
 @media (max-width: 760px) {
   .top { min-height: 60px; gap: var(--s-3); }
   .top .here { padding-left: var(--s-3); }
+  .only-s { display: inline; }
+  .top:has(.long) { flex-wrap: wrap; padding-bottom: 10px; row-gap: 0; }
+  .top .long { order: 1; flex-basis: 100%; padding: 0; border: 0; }
   .top nav { gap: var(--s-4); }
   .top nav .xs, .xs { display: none; }
   .band { padding: 26px 0 28px; }
@@ -150,4 +154,8 @@ main:has(.blank, .blank-page, .run-chart) { min-height: 100vh; }
 @media (max-width: 760px) {
   .band-head.top-line { min-height: 192px; }
   .band-head.top-line ~ .band-foot { min-height: 176px; }
+}
+@media (max-width: 380px) {
+  .top:has(.here) { flex-wrap: wrap; padding-bottom: 10px; row-gap: 0; }
+  .top .here { order: 1; flex-basis: 100%; padding: 0; border: 0; }
 }

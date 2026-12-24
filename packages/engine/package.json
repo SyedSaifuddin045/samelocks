@@ -15,7 +15,7 @@
   },
   "scripts": {
     "template": "node scripts-template.mjs",
-    "test": "node scripts-template.mjs --check && vitest run",
+    "test": "node scripts-template.mjs --check && vitest run --maxWorkers=4",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

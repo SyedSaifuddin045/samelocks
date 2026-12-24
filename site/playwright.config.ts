@@ -1,6 +1,14 @@
+import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
 const PORT = 4311, STORE = 4398
+// On a Mac, Firefox stops with "Could not find profile folder" if it may not write to the home folder.
+// It gets a home of its own among the temporary files, and nothing is made in the real one.
+const home = path.join(tmpdir(), 'samelocks-firefox'), mac = process.platform === 'darwin'
+if (mac) mkdirSync(home, { recursive: true })
+
 /** Runs against a production build: `npm run build` first, then `npm run e2e`. */
 export default defineConfig({
   testDir: 'e2e', timeout: 45_000, expect: { timeout: 15_000 }, workers: 3, fullyParallel: true, reporter: [['list']], forbidOnly: true,
@@ -8,7 +16,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     { name: 'webkit', testMatch: /main\.spec/, use: { ...devices['Desktop Safari'] } },
-    { name: 'firefox', testMatch: /main\.spec/, use: { ...devices['Desktop Firefox'] } },
+    { name: 'firefox', testMatch: /main\.spec/, use: { ...devices['Desktop Firefox'], ...(mac && { launchOptions: { env: { ...process.env, CFFIXED_USER_HOME: home } as Record<string, string> } }) } },
   ],
   webServer: [
     { command: 'node e2e/store.mjs', port: STORE, env: { PORT: String(STORE) } },

@@ -1,6 +1,6 @@
 'use client'
 import { Fragment, memo, useDeferredValue, useMemo, useState, type ReactNode } from 'react'
-import type { Person } from '@samelocks/engine/types'
+import type { Person, Verdict } from '@samelocks/engine/types'
 import { useWidth } from '@/lib/hooks'
 import { actsOf, changesFor, isWay, ordered, worst, type Model, type Permission, type Thing } from '@/lib/model'
 import { SAYS, TABLE_ACTS, VERB, VERDICT, WHO, type Act } from '@/lib/words'
@@ -9,37 +9,38 @@ import { Search, Switch } from './Field'
 import { Lock } from './Lock'
 import { PeopleTabs } from './Tabs'
 
-/** What the halves are called. The third is a word for a difference, where stricter and looser do not fit. */
-export type Sides = [left: string, right: string, differs?: string]
+/** What the halves are called. The last two replace the words stricter and looser, where those do not fit. */
+export type Sides = [left: string, right: string, stricter?: string, looser?: string]
+export const wordFor = (sides: Sides, v: Verdict) => (v === 'stricter' && sides[2]) || (v === 'looser' && sides[3]) || VERDICT[v]
 const SIDES: Sides = ['Original', 'Amplify']
 type Open = ((key: string) => void) | undefined
 
 function Cell({ p, sides, onOpen, live, word }: { p: Permission | undefined; sides: Sides; onOpen: Open; live: boolean; word?: boolean }) {
   if (!p) return null
   const settled = p.before !== 'pending' && p.after !== 'pending'
-  const lock = <Lock before={p.before} after={p.after} verdict={p.verdict} fresh={live && settled} />, label = `${WHO[p.person]}, ${VERB[p.act].toLowerCase()} ${p.thing}. ${sides[0]}: ${SAYS[p.before]}. ${sides[1]}: ${SAYS[p.after]}. ${p.verdict ? (sides[2] && p.verdict === 'stricter' ? sides[2] : VERDICT[p.verdict]) : 'Waiting'}.`
+  const lock = <Lock before={p.before} after={p.after} verdict={p.verdict} fresh={live && settled} />, label = `${WHO[p.person]}, ${VERB[p.act].toLowerCase()} ${p.thing}. ${sides[0]}: ${SAYS[p.before]}. ${sides[1]}: ${SAYS[p.after]}. ${p.verdict ? wordFor(sides, p.verdict) : 'Waiting'}.`
   const inner = <>{lock}{word && VERB[p.act]}</>
   return onOpen ? <button type="button" className="cell" data-key={p.key} aria-label={label} onClick={() => onOpen(p.key)}>{inner}</button> : live ? <span className="cell">{inner}</span> : <span className="cell" role="img" aria-label={label}>{inner}</span>
 }
-function RowName({ t }: { t: Thing }) {
+function RowName({ t, sides }: { t: Thing; sides: Sides }) {
   const w = worst(t)
-  return <>{t.name.split('_').map((s, i, all) => <Fragment key={i}>{s}{i < all.length - 1 && <>_<wbr /></>}</Fragment>)}{w === 0 ? <small className="word">Looser</small> : w === 1 ? <small>Not tested</small> : t.kind !== 'table' ? <small>{t.kind}</small> : null}</>
+  return <>{t.name.split('_').map((s, i, all) => <Fragment key={i}>{s}{i < all.length - 1 && <>_<wbr /></>}</Fragment>)}{w === 0 ? <small className="word">{wordFor(sides, 'looser')}</small> : w === 1 ? <small>Not tested</small> : t.kind !== 'table' ? <small>{t.kind}</small> : null}</>
 }
 interface RowProps { t: Thing; people: Person[]; sides: Sides; onOpen: Open; live: boolean }
 const WideRow = memo(function WideRow({ t, people, sides, onOpen, live }: RowProps) {
-  return <tr><th scope="row"><RowName t={t} /></th>{people.map((who) => t.kind === 'table'
+  return <tr><th scope="row"><RowName t={t} sides={sides} /></th>{people.map((who) => t.kind === 'table'
     ? TABLE_ACTS.map((a, i) => <td key={who + a} className={i ? undefined : 'gap'}><Cell p={t.cells[who]?.[a]} {...{ sides, onOpen, live }} /></td>)
     : <td key={who} colSpan={4} className="gap">{actsOf(t.kind).map((a) => <Cell key={a} word p={t.cells[who]?.[a]} {...{ sides, onOpen, live }} />)}</td>)}</tr>
 })
 const PhoneRow = memo(function PhoneRow({ t, people: [who], sides, onOpen, live }: RowProps) {
-  return <><tr className="name"><th scope="rowgroup" colSpan={4}><RowName t={t} /></th></tr><tr className="plates">{t.kind === 'table'
+  return <><tr className="name"><th scope="rowgroup" colSpan={4}><RowName t={t} sides={sides} /></th></tr><tr className="plates">{t.kind === 'table'
     ? TABLE_ACTS.map((a) => <td key={a}><Cell p={t.cells[who!]?.[a]} {...{ sides, onOpen, live }} /></td>)
     : <td colSpan={4}>{actsOf(t.kind).map((a) => <Cell key={a} word p={t.cells[who!]?.[a]} {...{ sides, onOpen, live }} />)}</td>}</tr></>
 })
 
 export const Legend = ({ sides = SIDES }: { sides?: Sides }) => <ul className="legend" aria-label="Legend">
-  <li><Lock before="allow" after="allow" /> Same, opens</li><li><Lock before="deny" after="deny" /> Same, stays shut</li><li><Lock before="allow" after="deny" verdict="stricter" /> {sides[2] ?? 'Stricter'}</li>
-  {!sides[2] && <li><Lock before="deny" after="allow" verdict="looser" /> Looser</li>}<li><Lock before="untested" after="untested" /> Not tested</li><li className="soft">Left half: {sides[0]}. Right half: {sides[1]}.</li></ul>
+  <li><Lock before="allow" after="allow" /> Same, opens</li><li><Lock before="deny" after="deny" /> Same, stays shut</li><li><Lock before="allow" after="deny" verdict="stricter" /> {wordFor(sides, 'stricter')}</li>
+  <li><Lock before="deny" after="allow" verdict="looser" /> {wordFor(sides, 'looser')}</li><li><Lock before="untested" after="untested" /> Not tested</li><li className="soft">Left half: {sides[0]}. Right half: {sides[1]}.</li></ul>
 
 const FIRST = 80
 interface ChartProps { model: Model; person: Person; onPerson: (p: Person) => void; onOpen?: (key: string) => void; live?: boolean; sides?: Sides; onlyChanges?: boolean; find?: string }

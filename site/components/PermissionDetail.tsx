@@ -1,14 +1,14 @@
 'use client'
 import { useState } from 'react'
 import { actsOf, isChange, isWay, ordered, type Model } from '@/lib/model'
-import { VERB, VERDICT, WHO, type Half } from '@/lib/words'
+import { VERB, WHO, type Half } from '@/lib/words'
 import { reason } from '@/lib/verdict'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { LockCutaway } from './LockCutaway'
 import { Name } from './Rich'
 import { Notice } from './Section'
-import type { Sides } from './PermissionChart'
+import { wordFor, type Sides } from './PermissionChart'
 
 const EMPTY: Record<Half, string> = { allow: '', deny: 'no rows', untested: 'We have no reason to show.', pending: '' }
 const RESULT: Record<Half, string> = { allow: 'Opens.', deny: 'Stays shut.', untested: 'Not tested.', pending: 'No result yet.' }
@@ -27,7 +27,7 @@ export function PermissionDetail({ model, at, onMove, onClose, sides = ['Origina
     title={p ? <>{WHO[p.person]}, {VERB[p.act].toLowerCase()} <Name>{p.thing}</Name></> : ''}>
     {p && t && <>
       <dl className="sides">{([0, 1] as const).map((s) => { const r = s ? p.after : p.before, note = p.notes[s] || EMPTY[r]; return <div key={s}><dt>{sides[s]}</dt><dd className="lk"><LockCutaway halves={acts.map((a) => { const c = t.cells[p.person]![a]!; return s ? c.after : c.before })} labels={acts.map((a) => VERB[a])} pick={acts.indexOf(p.act)} /></dd><dd>{RESULT[r]}{note && <code>{note}</code>}</dd></div> })}</dl>
-      {p.verdict && <Notice strong title={sides[2] && p.verdict === 'stricter' ? sides[2] : VERDICT[p.verdict]}><p>{explain(p)}</p></Notice>}
+      {p.verdict && <Notice strong title={wordFor(sides, p.verdict)}><p>{explain(p)}</p></Notice>}
       {onSql && <p><a href="#changed" onClick={() => { onSql(p.thing); onClose() }}>See the SQL for this table</a></p>}
       {i >= 0 && changed.length > 1 && <><div className="acts">{go(-1)}{go(1)}</div><p className="small soft" role="status">Change {i + 1} of {changed.length}</p></>}
     </>}

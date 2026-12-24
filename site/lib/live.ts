@@ -1,9 +1,9 @@
 import type { ProbeState } from '@samelocks/server'
 import type { Verdict } from '@samelocks/engine/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { buildModel, readKey, type Model, type Permission } from './model.ts'
+import { buildModel, readKey, tally, type Model, type Permission } from './model.ts'
 import { sleepFor } from './repo.ts'
-import { some } from './words.ts'
+import { DOES, ONE, cap, count, some } from './words.ts'
 
 export interface Live { state: ProbeState | null; problem: 'unavailable' | 'failed' | null; /** This page asked for the run that is going on. */ asked: boolean; /** Someone else's run is why ours did not start. */ late: boolean }
 const isState = (x: unknown): x is ProbeState => { const s = x as ProbeState | null; return !!s && ['never', 'running', 'done', 'failed'].includes(s.state) && (s.last === null || (typeof s.last?.finished_at === 'string' && !!s.last.result && typeof s.last.result.cells === 'object' && Number.isInteger(s.last.result.total) && Number.isInteger(s.last.result.matched))) }
@@ -42,9 +42,15 @@ export function useLive() {
 export function liveModel(state: ProbeState | null): Model | null {
   const cells = state?.last?.result.cells
   if (!cells) return null
-  return buildModel(Object.entries(cells).map(([key, c]): Permission => { const verdict: Verdict = c.result === 'untested' || c.expected === 'untested' ? 'untested' : c.result === c.expected ? 'same' : 'stricter'; return { key, ...readKey(key), before: c.expected, after: c.result, verdict, notes: ['', c.status ? `HTTP ${c.status}` : ''] } }))
+  return buildModel(Object.entries(cells).map(([key, c]): Permission => { const verdict: Verdict = c.result === 'untested' || c.expected === 'untested' ? 'untested' : c.result === c.expected ? 'same' : c.result === 'allow' ? 'looser' : 'stricter'; return { key, ...readKey(key), before: c.expected, after: c.result, verdict, notes: ['', c.status ? `HTTP ${c.status}` : ''] } }))
 }
-export function liveSays(m: Model): { title: string; line: string } {
-  const all = m.all.length, un = m.all.filter((p) => p.verdict === 'untested').length, off = m.all.filter((p) => p.verdict === 'stricter').length
-  return { title: `${all - un - off} of ${all} matched on AWS.`, line: off ? `${off === 1 ? 'One permission' : some(off, 'permission')} did not do what the browser check expected. Trust AWS over our simulation.${un ? ` ${un} could not be tested.` : ''}` : un ? `${un === 1 ? 'One permission' : some(un, 'permission')} could not be tested, so this is not a full match. The rest did what the browser check said.` : 'We attacked a copy of Crewboard deployed on Amplify, using two ordinary accounts. Every table permission did what the browser check said it would.' }
+/** `short` fits inside another sentence. `open` means AWS let in someone who should have been kept out. */
+export function liveSays(m: Model): { title: string; line: string; short: string; open: boolean } {
+  const n = tally(m), all = n.total, matched = `${n.same} of ${all} matched`, wrong = m.all.filter((p) => p.verdict === 'looser'), rest = n.untested ? ` ${n.untested} could not be tested.` : ''
+  if (wrong.length) {
+    const first = wrong[0]!, one = `${cap(ONE[first.person])} could ${DOES[first.act]} \`${first.thing}\` on the deployed app.`
+    return { open: true, title: 'AWS let someone in who should have been kept out.', short: `${matched}, and AWS let someone in who should have been kept out`, line: `${wrong.length === 1 ? one : `This happened in ${count(wrong.length)} places. ${one}`} The browser check expected a refusal. Trust AWS over our simulation. ${matched}.${rest}` }
+  }
+  const off = n.stricter
+  return { open: false, title: `${matched} on AWS.`, short: matched, line: off ? `${off === 1 ? 'One permission' : some(off, 'permission')} did not do what the browser check expected: AWS refused ${off === 1 ? 'it' : 'them'}. Trust AWS over our simulation.${rest}` : n.untested ? `${n.untested === 1 ? 'One permission' : some(n.untested, 'permission')} could not be tested, so this is not a full match. The rest did what the browser check said.` : 'We attacked a copy of Crewboard deployed on Amplify, using two ordinary accounts. Every table permission did what the browser check said it would.' }
 }

@@ -7,19 +7,21 @@ import { Actions, Button, LinkButton } from '@/components/Button'
 import { ErrorDrawing } from '@/components/ErrorPanel'
 import { PermissionChart, type Sides } from '@/components/PermissionChart'
 import { PermissionDetail } from '@/components/PermissionDetail'
+import { Rich } from '@/components/Rich'
 import { Band, BandHead, Section } from '@/components/Section'
 import { Shell } from '@/components/Shell'
 import { Busy } from '@/components/Spinner'
 import { useSecondsTo } from '@/lib/hooks'
 import { liveModel, liveSays, useLive } from '@/lib/live'
 import type { Permission } from '@/lib/model'
+import { firstPerson } from '@/lib/verdict'
 import { atMinute, some } from '@/lib/words'
 
-const SIDES: Sides = ['Expected', 'AWS', 'Does not match'], CHECK = '/check?sample=crewboard'
-const explain = (p: Permission) => (p.verdict === 'same' ? 'AWS did what the browser check said it would.' : p.verdict === 'untested' ? 'AWS gave no clear answer here, so this does not count as a match.' : 'AWS did not do what the browser check expected. Trust AWS over our simulation.')
+const SIDES: Sides = ['Expected', 'AWS', 'Does not match', 'AWS let someone in'], CHECK = '/check?sample=crewboard'
+const explain = (p: Permission) => (p.verdict === 'same' ? 'AWS did what the browser check said it would.' : p.verdict === 'untested' ? 'AWS gave no clear answer here, so this does not count as a match.' : p.verdict === 'looser' ? 'AWS let them in, and the browser check expected a refusal. Trust AWS over our simulation.' : 'AWS did not do what the browser check expected. Trust AWS over our simulation.')
 
 export function LivePage() {
-  const { live, attack, reload } = useLive(), { state, problem } = live, last = state?.last ?? null, model = useMemo(() => liveModel(state), [state]), says = model && liveSays(model), [person, setPerson] = useState<Person>('stranger'), [at, setAt] = useState<string | null>(null)
+  const { live, attack, reload } = useLive(), { state, problem } = live, last = state?.last ?? null, model = useMemo(() => liveModel(state), [state]), says = model && liveSays(model), [chosen, setPerson] = useState<Person | null>(null), person = chosen ?? (says?.open ? firstPerson(model!) : 'stranger'), [at, setAt] = useState<string | null>(null)
   const wait = useSecondsTo(state?.next_at ? Date.parse(state.next_at) : null), running = live.asked || state?.state === 'running', on = last && atMinute(last.finished_at)
   const next = wait ? <Button disabled>Next check in {wait > 60 ? some(Math.ceil(wait / 60), 'minute') : some(wait, 'second')}</Button> : <Button onClick={attack}>{last ? 'Attack it again now' : 'Attack it now'}</Button>
   const facts = last && <dl className="when"><div><dt>Finished</dt><dd>{on}</dd></div><div><dt>Took</dt><dd>{some(Math.max(1, Math.round(last.result.ms / 1000)), 'second')}</dd></div></dl>
@@ -27,12 +29,12 @@ export function LivePage() {
     : problem === 'failed' && !running ? ['We could not reach the live check.', `We tried again by ourselves, and got no answer.${last ? ` The last result, from ${on}, is below.` : ''} The rest of the site still works.`, <Button key="a" onClick={reload}>Try again</Button>]
     : !state && !running ? ['Looking for the last check.', 'This takes a moment.', <Busy key="a">Asking the server</Busy>]
     : running ? ['Attacking the deployed app.', 'This can take about 20 seconds. It adds its own rows, tries everything, then deletes them.', <Busy key="a">Trying each table as a stranger, another user and the owner</Busy>]
-    : state!.state === 'failed' ? ['The live check did not finish.', last ? `This is the last one that did: ${says!.title.replace(' on AWS.', '')}. The rest of the site still works.` : 'No earlier check finished either, so there is nothing to show yet. The rest of the site still works.', next]
+    : state!.state === 'failed' ? ['The live check did not finish.', last ? `This is the last one that did: ${says!.short}. The rest of the site still works.` : 'No earlier check finished either, so there is nothing to show yet. The rest of the site still works.', next]
     : !last ? ['No check has finished yet.', 'Start one now. It takes about 20 seconds.', next]
-    : [says!.title, live.late ? 'A new check can start every 10 minutes, for everyone together. This is the last one.' : says!.line, next]
+    : [says!.title, live.late ? 'A new check can start every 10 minutes, for everyone together. This is the last one.' + (says!.open ? ` ${says!.line}` : '') : says!.line, next]
   const broken = problem || (state?.state === 'failed' && !running)
   return <Shell here="Crewboard on AWS" nav={<Link href={`${CHECK}&view=result`}>Back to the result</Link>}><Boundary>
-    <Band labelledBy="say"><BandHead title={title}><p>{line}</p></BandHead>
+    <Band stopped={!!says?.open && !running && !problem && state?.state !== 'failed'} labelledBy="say"><BandHead title={title}><p><Rich text={line} /></p></BandHead>
       {broken && !last && <div className="band-body on-band"><ErrorDrawing name={problem === 'unavailable' ? 'missing' : 'broken'} /></div>}
       {running ? last && <p className="gap-s">Below is the last run, from {on}.</p> : !problem && facts}
       <p className="sr" role="status">{state || problem ? title : ''}</p>

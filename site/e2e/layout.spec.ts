@@ -28,6 +28,7 @@ const STATES: Record<string, (page: Page) => Promise<void>> = {
   'try a change': async (p) => { await p.goto('/change?sample=crewboard&try=1'); await p.locator('.cm-editor').waitFor(); await p.getByRole('button', { name: 'Test this change' }).click(); await p.getByRole('heading', { name: 'This lets someone new in.' }).waitFor() },
   'after the move': async (p) => { await serve(p, { ...REPOS.supabase, sql: [], moved: await moved(NEW.index, NEW.shared, NEW.open) }); await p.goto(`/change?${REPO}`); await p.getByRole('heading', { name: 'One new migration lets someone in.' }).waitFor() },
   'after the move, start': async (p) => { await p.goto('/change') },
+  'long repo name': async (p) => { const r = 'an-organisation-with-a-very-long-name/and-a-repository-name-that-goes-on-for-ever'; await serve(p, REPOS.partly); await p.goto(`/check?repo=${r}&view=result`); await p.locator('#chart').waitFor() },
   'live check': async (p) => { await p.route('**/api/probe', (r) => r.fulfill({ json: { state: 'done', next_at: null, last: { finished_at: '2026-12-23T18:42:00Z', result: { cells: Object.fromEntries(Object.entries(plan.expected).map(([k, v]) => [k, { result: v, expected: v, status: 200 }])), matched: 60, total: 60, ms: 17_200 } } } })); await p.goto('/aws'); await p.locator('#chart').waitFor() },
 }
 /** Anything that sticks out of the window, or text cut off inside its own box. */
@@ -40,6 +41,8 @@ const faults = (page: Page) => page.evaluate(() => {
     if ((r.right > w + 1 || r.left < -1) && !e.closest('pre')) out.push(`outside the window: ${name(e)}`)
     if (/hidden|clip/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1 && s.textOverflow !== 'ellipsis' && !e.closest('pre, .editor, input')) out.push(`cut off: ${name(e)}`)
   }
+  // The label in the header is there in full.
+  for (const e of document.querySelectorAll<HTMLElement>('.top .here')) if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).textOverflow === 'ellipsis') out.push(`header label cut: ${name(e)}`)
   // Buttons and links that lie on top of each other.
   const hot = [...document.querySelectorAll<HTMLElement>('main a, main button, main input, header a')].filter((e) => e.offsetParent && !e.closest('.sr, .cm-editor, [role=dialog]') && !e.classList.contains('sr')).map((e) => ({ e, r: e.getBoundingClientRect() }))
   for (let i = 0; i < hot.length; i++) for (let j = i + 1; j < hot.length; j++) { const a = hot[i]!, b = hot[j]!; if (a.e.contains(b.e) || b.e.contains(a.e)) continue; if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 2 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 2) out.push(`overlap: ${name(a.e)} and ${name(b.e)}`) }

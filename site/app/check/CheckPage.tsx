@@ -6,7 +6,7 @@ import { Boundary } from '@/components/Boundary'
 import { RepoForm } from '@/components/RepoForm'
 import { Samples } from '@/components/Samples'
 import { Ask, Section } from '@/components/Section'
-import { Shell } from '@/components/Shell'
+import { Shell, TODAY } from '@/components/Shell'
 import { readAddress } from '@/lib/address'
 import { useStepFocus, useTitle } from '@/lib/hooks'
 import { begin, useRun } from '@/lib/session'
@@ -33,7 +33,7 @@ export function CheckPage() {
   const go = (change: Partial<typeof place>) => router.push(checkUrl({ ...place, ...change }), { scroll: false }), again = () => void begin(place.source, place.options, { fresh: true }), other = () => router.push('/#own')
   const repoTrouble = run?.stage === 'trouble' && place.source.kind === 'repo' && !run.files
   const asks = repoTrouble || step === 'ask', how = <Link href="/how-we-know">How we know</Link>
-  return <Shell {...(asks ? { nav: how } : { here: step === 'today' || step === 'trying' ? 'Who can get in today' : title })}><Boundary>
+  return <Shell {...(asks ? { nav: how } : { here: step === 'today' || step === 'trying' ? TODAY : title })}><Boundary>
     {!run || step === 'none' ? <div className="blank" />
       : repoTrouble ? <Own start={place.source.kind === 'repo' ? place.source.address : ''} first={run.trouble} />
       : step === 'ask' ? <Own start={place.source.kind === 'repo' ? place.source.address : ''} asking />
