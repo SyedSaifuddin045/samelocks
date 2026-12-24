@@ -28,6 +28,7 @@ const config: NextConfig = {
   turbopack: { root: path.join(import.meta.dirname, '..') },
   outputFileTracingRoot: path.join(import.meta.dirname, '..'),
   poweredByHeader: false,
+  agentRules: false,
   // `page.dev.tsx` is a page only while developing. The parts page uses it.
   pageExtensions: dev ? ['dev.tsx', 'tsx', 'ts'] : ['tsx', 'ts'],
   headers: async () => [{

@@ -1,0 +1,6 @@
+/* The share picture, 1200 by 630. Used only while developing. */
+.share-image { width: 1200px; height: 630px; padding: 56px 64px; background: var(--enamel); color: var(--sheet); display: flex; flex-direction: column; justify-content: space-between; }
+.share-image h1 { font-size: var(--size-statement-share); max-width: 1010px; }
+.share-image .key-pair { width: 100%; display: block; }
+.share-mark { display: flex; gap: 12px; align-items: center; font-weight: 700; font-size: var(--size-30); }
+.share-mark svg { width: 34px; }

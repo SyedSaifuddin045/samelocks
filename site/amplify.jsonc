@@ -1,0 +1,19 @@
+// AWS Amplify Gen 3. The app's root folder is `site`; `npm ci` there installs the whole workspace.
+// Environment variables are never kept here: see README.md.
+{
+  "name": "samelocks",
+  "deploy": {
+    "install": "npm ci",
+    // Runs this package's own build script, then writes the output for Amplify.
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  // Holds saved results and live-check history (migrations/). Only the site's server reads it.
+  "backend": {
+    "auth": {
+      "appName": "SameLocks",
+      // The site has no accounts, so nobody can make one.
+      "emailAndPassword": { "enabled": true, "disableSignUp": true }
+    }
+  }
+}
