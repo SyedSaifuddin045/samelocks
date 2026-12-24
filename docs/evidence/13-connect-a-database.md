@@ -30,3 +30,12 @@ The first run was 53 of 54 for the Postgres app: permission to use a sequence wa
 - A live Supabase, Neon or Amazon RDS database. The Supabase cases ran on plain Postgres with Supabase's roles added by hand.
 - Whether each host's SQL editor shows the whole answer in one box.
 - We encrypt the connection but do not check the server's certificate.
+
+## On AWS
+
+24 December 2026, commit `47b1da4`, first on the preview and then on the live site, with the same results:
+
+- Private addresses, unknown hosts and other kinds of database are refused with the right message.
+- A pasted answer from a real Postgres 16 server gives "Anyone can change your invoices."
+- The step by step check, a public GitHub project, the phone layout and links without a page reload all work.
+- **Not proven:** a successful connection from AWS to a real database. An address that does not answer ends after about 9 seconds with a clear message.
