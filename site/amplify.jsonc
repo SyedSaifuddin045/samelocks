@@ -5,7 +5,8 @@
   "deploy": {
     "install": "npm ci",
     // Runs this package's own build script, then writes the output for Amplify.
-    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    // The second step stops links from reloading the whole page: see scripts/amplify-routes.mjs.
+    "build": "npx @aws-amplifygen3/adapter-nextjs && node scripts/amplify-routes.mjs",
     "output_directory": ".amplify"
   },
   // Holds saved results and live-check history (migrations/). Only the site's server reads it.

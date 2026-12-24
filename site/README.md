@@ -53,6 +53,17 @@ npx playwright install              # once, before the browser tests
 
 The browser tests start the built site on port 4311, and a small stand-in for the database on port 4398 (`e2e/store.mjs`). They use no network and no AWS account. On a Mac, Firefox is given a home folder among the temporary files, because it stops with "Could not find profile folder" where it may not write to the real one. `playwright.config.ts` does this by itself.
 
+## Deploy it
+
+From this folder, on the free plan:
+
+```bash
+npx @aws-amplifygen3/adapter-nextjs && node scripts/amplify-routes.mjs
+aws amplifygen3 deploy --prebuilt --env preview --region us-east-1
+```
+
+The second command matters: without it, Amplify answers every link with a whole page, so links reload the page and results are lost. After a deploy, follow a link and check that the page does not reload.
+
 ## Pictures
 
 `app/opengraph-image.png` and `app/apple-icon.png` are photographs of the real parts. To make them again, start `npm run dev -w site`, then run `node scripts/share-image.mts` in this folder.

@@ -28,9 +28,9 @@ export function LivePage() {
   const [title, line, below] = problem === 'unavailable' ? ['The live check is not set up here.', 'This copy of the site has no deployed app to attack. The check in your browser still works.', <LinkButton key="a" href={CHECK}>Check Crewboard</LinkButton>]
     : problem === 'failed' && !running ? ['We could not reach the live check.', `We tried again by ourselves, and got no answer.${last ? ` The last result, from ${on}, is below.` : ''} The rest of the site still works.`, <Button key="a" onClick={reload}>Try again</Button>]
     : !state && !running ? ['Looking for the last check.', 'This takes a moment.', <Busy key="a">Asking the server</Busy>]
-    : running ? ['Attacking the deployed app.', 'This can take about 20 seconds. It adds its own rows, tries everything, then deletes them.', <Busy key="a">Trying each table as a stranger, another user and the owner</Busy>]
+    : running ? ['Attacking the deployed app.', 'This takes a few seconds. It adds its own rows, tries everything, then deletes them.', <Busy key="a">Trying each table as a stranger, another user and the owner</Busy>]
     : state!.state === 'failed' ? ['The live check did not finish.', last ? `This is the last one that did: ${says!.short}. The rest of the site still works.` : 'No earlier check finished either, so there is nothing to show yet. The rest of the site still works.', next]
-    : !last ? ['No check has finished yet.', 'Start one now. It takes about 20 seconds.', next]
+    : !last ? ['No check has finished yet.', 'Start one now. It takes a few seconds.', next]
     : [says!.title, live.late ? 'A new check can start every 10 minutes, for everyone together. This is the last one.' + (says!.open ? ` ${says!.line}` : '') : says!.line, next]
   const broken = problem || (state?.state === 'failed' && !running)
   return <Shell here="Crewboard on AWS" nav={<Link href={`${CHECK}&view=result`}>Back to the result</Link>}><Boundary>
