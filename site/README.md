@@ -58,9 +58,12 @@ The browser tests start the built site on port 4311, and a small stand-in for th
 From this folder, on the free plan:
 
 ```bash
+export SITE_URL=https://samelocks.amplify.app # used in shared links and pictures
 npx @aws-amplifygen3/adapter-nextjs && node scripts/amplify-routes.mjs
-aws amplifygen3 deploy --prebuilt --env preview --region us-east-1
+aws amplifygen3 deploy --prebuilt --env preview --region us-east-1 --cli-connect-timeout 100
 ```
+
+The time limit covers the whole upload. The default of 10 seconds is too short for it.
 
 The second command matters: without it, Amplify answers every link with a whole page, so links reload the page and results are lost. After a deploy, follow a link and check that the page does not reload.
 
