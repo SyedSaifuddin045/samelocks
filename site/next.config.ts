@@ -34,7 +34,9 @@ const config: NextConfig = {
   turbopack: { root: path.join(import.meta.dirname, '..') },
   outputFileTracingRoot: path.join(import.meta.dirname, '..'),
   poweredByHeader: false,
+  // Next.js would otherwise write an AGENTS.md here while developing.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // `page.dev.tsx` is a page only while developing. The parts page uses it.
   pageExtensions: dev ? ['dev.tsx', 'tsx', 'ts'] : ['tsx', 'ts'],
   headers: async () => [{
