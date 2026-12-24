@@ -144,6 +144,8 @@ export function checkRoutes(rpc: Rpc, o: CheckOptions) {
       } finally { busy = false }
     } catch (e) {
       if (e instanceof TookTooLong || e instanceof CheckStopped) { const who = visitorOf(req); runaway.set(who, [...recent(who), Date.now()]); if (runaway.size > 5000) runaway.delete(runaway.keys().next().value!) }
+      // Whoever asked is told that it stopped. Why is for us, and it can only be seen here.
+      if (e instanceof CheckStopped) console.error(`A check stopped: ${e.message.slice(0, 300)} (${Math.round(process.memoryUsage.rss() / 1e6)} MB in use)`)
       const known = refusal(e), r = known instanceof Refusal ? known
         : e instanceof TookTooLong ? new Refusal(422, 'too_slow', `This took longer than the ${timeoutMs / 1000} seconds we allow here, so it was stopped.`)
         : e instanceof CheckStopped ? new Refusal(422, 'stopped', 'This project stopped the check partway, often by needing too much memory.') : (console.error(e), new Refusal(500, 'failed', 'Something went wrong on our side.'))
