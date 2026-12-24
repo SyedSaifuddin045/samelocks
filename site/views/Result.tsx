@@ -51,7 +51,7 @@ function Gained({ report, onOther }: { report: FullReport; onOther: ReactNode })
   const rules = (refs: FullReport['gained'][number]['before']) => refs.length ? refs.map((r, i) => <div key={i} className="stack-s"><CodeBlock label={r.name}>{r.sql}</CodeBlock>{r.file && <p className="small soft"><code>{r.file.split('/').pop()}{r.line ? `:${r.line}` : ''}</code></p>}</div>) : <p className="soft">No rule is in force here.</p>
   return <SideSection id="fix" title="Do not use this translation" intro={first ? <>These are the rules on <Name>{first.thing}</Name> that decide who can {isWay(first.act) ? 'raise their own role' : DOES[first.act].replace(/ in$/, '')}. We list them, and do not guess which one is at fault.</> : 'Someone gets in on Amplify who could not get in before.'}>
     <Card className="fix">
-      {g.slice(0, 5).map((x, i) => { const k = readKey(x.key); return <div key={x.key} className="stack-s">{i > 0 && <h3>{VERB[k.act]} <Name>{k.thing}</Name></h3>}<div className="pairs"><div><h4>Original</h4>{rules(x.before)}</div><div><h4>Amplify</h4>{rules(x.after)}</div></div></div> })}
+      {g.slice(0, 5).map((x, i) => { const k = readKey(x.key); return <div key={x.key} className="stack-s">{i > 0 && <h3>{VERB[k.act]} <Name>{k.thing}</Name></h3>}<div className="pairs"><div><h3>Original</h3>{rules(x.before)}</div><div><h3>Amplify</h3>{rules(x.after)}</div></div></div> })}
       {g.length > 5 && <p className="soft">{g.length - 5} more are listed in the chart below.</p>}
       <p>Your original app is not affected. Reporting this helps us fix it. The report opens on GitHub, where you can read it before you send it.</p>
       <Actions><LinkButton href={report2}>Report this</LinkButton>{onOther}</Actions>

@@ -45,7 +45,7 @@ const FIRST = 80
 interface ChartProps { model: Model; person: Person; onPerson: (p: Person) => void; onOpen?: (key: string) => void; live?: boolean; sides?: Sides; onlyChanges?: boolean; find?: string }
 /** Every permission as a table of locks: everyone side by side, or one person at a time on a phone. */
 export function PermissionChart({ model, person, onPerson, onOpen, live = false, sides = SIDES, onlyChanges = false, find = '' }: ChartProps) {
-  const width = useWidth(), [all, setAll] = useState(false), q = find.trim().toLowerCase()
+  const many = model.people.length > 3, width = useWidth(many), [all, setAll] = useState(false), q = find.trim().toLowerCase()
   const things = useMemo(() => (live ? model.things : ordered(model.things)).filter((t) => actsOf(t.kind).some((a: Act) => model.people.some((p) => t.cells[p]?.[a]))), [model, live])
   const rows = things.filter((t) => (!onlyChanges || worst(t) < 3) && (!q || t.name.toLowerCase().includes(q))), shown = all ? rows : rows.slice(0, FIRST), stick = things.length > 12
   const who = model.people.includes(person) ? person : (model.people[0] ?? 'stranger'), row = { sides, onOpen, live }
@@ -53,7 +53,7 @@ export function PermissionChart({ model, person, onPerson, onOpen, live = false,
   const table = (phone: boolean): ReactNode => phone
     ? <table className="chart"><caption className="sr">{WHO[who]}, {caption}</caption><thead><tr>{TABLE_ACTS.map((a) => <th key={a} scope="col">{VERB[a]}</th>)}</tr></thead><tbody>{shown.filter((t) => t.cells[who]).map((t) => <PhoneRow key={t.name + t.kind} t={t} people={one} {...row} />)}</tbody></table>
     : <table className={`chart ${stick ? 'stick' : ''}`}><caption className="sr">Every permission, {caption}</caption><thead><tr><th scope="col"><span className="sr">Name</span></th>{model.people.map((p) => <th key={p} scope="colgroup" colSpan={4} className="gap">{WHO[p]}</th>)}</tr><tr><td />{model.people.map((p) => TABLE_ACTS.map((a, i) => <th key={p + a} scope="col" className={i ? undefined : 'gap'}>{VERB[a]}</th>))}</tr></thead><tbody>{shown.map((t) => <WideRow key={t.name + t.kind} t={t} people={model.people} {...row} />)}</tbody></table>
-  return <div className="sheet" id="chart">
+  return <div className={`sheet ${many ? 'many' : ''}`} id="chart">
     {width !== false && <div className="chart-d">{table(false)}</div>}
     {width !== true && <div className="chart-p"><PeopleTabs before="person" people={model.people} person={who} onChange={onPerson} label="Whose access to show" counts={(p) => changesFor(model, p)}>{table(true)}</PeopleTabs></div>}
     {!rows.length && !live && <p className="chart-none soft" role="status">{q ? 'No table has that name.' : 'Nothing changed. Every permission is the same.'}</p>}

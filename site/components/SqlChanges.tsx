@@ -10,7 +10,7 @@ import { Tabs } from './Tabs'
 const LINES = 24
 function Cut({ side, label }: { side: Side; label: string }) {
   const [all, setAll] = useState(false), lines = side.text.split('\n'), long = lines.length > LINES + 6 && !all, text = long ? lines.slice(0, LINES).join('\n') : side.text
-  return <div><h4>{label}</h4><CodeBlock label={`${label} SQL`} marks={side.marks.filter(([, to]) => to <= text.length)}>{text}</CodeBlock>{long && <TextButton onClick={() => setAll(true)}>Show {lines.length - LINES} more lines</TextButton>}</div>
+  return <div><h3>{label}</h3><CodeBlock label={`${label} SQL`} marks={side.marks.filter(([, to]) => to <= text.length)}>{text}</CodeBlock>{long && <TextButton onClick={() => setAll(true)}>Show {lines.length - LINES} more lines</TextButton>}</div>
 }
 /** The two versions side by side, for one reason. */
 export const Pair = ({ before, after }: { before: Side; after: Side }) => <div className="pairs"><Cut side={before} label="Original" /><Cut side={after} label="Amplify" /></div>

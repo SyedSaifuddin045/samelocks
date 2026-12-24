@@ -107,7 +107,7 @@
   .top { min-height: 60px; gap: var(--s-3); }
   .top .here { padding-left: var(--s-3); }
   .top nav { gap: var(--s-4); }
-  .xs { display: none; }
+  .top nav .xs, .xs { display: none; }
   .band { padding: 26px 0 28px; }
   .band-head { gap: var(--s-4); }
   .band-head p { font-size: var(--size-16); }

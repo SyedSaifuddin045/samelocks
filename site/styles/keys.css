@@ -71,13 +71,13 @@
 .plate.fresh { animation: unlock 260ms var(--ease); }
 @keyframes unlock { from { transform: rotate(-28deg) scale(0.86); } }
 
+.chart-p .cell .plate { --d: 36px; }
 @media (max-width: 760px) {
   .k-l { display: none; }
   .k-s { display: block; }
-  .cell .plate { --d: 36px; }
 }
 @media (max-width: 350px) {
-  .cell .plate { --d: 32px; }
+  .chart-p .cell .plate { --d: 32px; }
 }
 .hatch-back { fill: var(--sheet); }
 .hatch-line { stroke: var(--slate); stroke-width: 2; }

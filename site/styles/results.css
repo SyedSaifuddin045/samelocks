@@ -46,7 +46,7 @@ span.cell { cursor: default; }
 .fix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .fix > * + * { margin-top: 0; }
 .pairs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.pairs h4 { margin: 0 0 6px; font-size: var(--size-14); font-weight: 600; color: var(--slate); }
+.pairs h3 { margin: 0 0 6px; font-size: var(--size-14); font-weight: 600; color: var(--slate); }
 .pairs > div { display: flex; flex-direction: column; }
 .pairs pre { flex: 1; }
 .promo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 56px; margin-top: 40px; }
@@ -113,12 +113,6 @@ span.cell { cursor: default; }
   .out { min-height: 0; }
 }
 @media (max-width: 760px) {
-  .chart thead th, .chart thead tr + tr th { padding: 4px 0 8px; font-size: var(--size-14); font-weight: 500; font-stretch: 100%; color: var(--slate); }
-  .chart thead th:first-child { width: auto; }
-  .chart tbody th { padding: 10px 16px 0; font-size: var(--size-14); }
-  .chart td { padding: 0 0 6px; }
-  .chart .cell { min-height: 52px; }
-  .chart tr.plates { border-top: 0; }
   .legend { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
   .pairs, .cuts, .feat { grid-template-columns: minmax(0, 1fr); }
   .feat { padding-left: 0; }
@@ -146,7 +140,15 @@ span.cell { cursor: default; }
   .sides > div { grid-template-columns: 116px minmax(0, 1fr); }
 }
 .chart-p { display: none; }
+/* One person at a time. With four kinds of people the locks need it on tablets too. */
+.chart-p .chart thead th, .chart-p .chart thead tr + tr th { padding: 4px 0 8px; font-size: var(--size-14); font-weight: 500; font-stretch: 100%; color: var(--slate); }
+.chart-p .chart thead th:first-child { width: auto; }
+.chart-p .chart tbody th { padding: 10px 16px 0; font-size: var(--size-14); }
+.chart-p .chart td { padding: 0 0 6px; }
+.chart-p .chart .cell { min-height: 52px; }
+.chart-p .chart tr.plates { border-top: 0; }
 @media (max-width: 760px) { .chart-d { display: none; } .chart-p { display: block; } }
+@media (max-width: 1000px) { .many .chart-d { display: none; } .many .chart-p { display: block; } }
 .i-fill { fill: currentColor; }
 .i-line { fill: none; stroke: currentColor; stroke-width: 2; }
 .i-line.dashed { stroke-dasharray: 3 2.5; }

@@ -5,8 +5,9 @@ const media = (q: string) => ({
   read: () => matchMedia(q).matches,
 })
 const WIDE = media('(min-width: 761px)'), STILL = media('(prefers-reduced-motion: reduce)')
-/** Null while the page is being made on the server, where the width is not known. */
-export const useWidth = (): boolean | null => useSyncExternalStore<boolean | null>(WIDE.subscribe, WIDE.read, () => null)
+const ROOMY = media('(min-width: 1001px)')
+/** Whether there is room for the wide layout. Null until the page is alive, when CSS alone decides. */
+export function useWidth(roomy = false): boolean | null { const w = roomy ? ROOMY : WIDE; return useSyncExternalStore<boolean | null>(w.subscribe, w.read, () => null) }
 export const useWide = () => useWidth() ?? true
 export const useStill = () => useSyncExternalStore(STILL.subscribe, STILL.read, () => false)
 
