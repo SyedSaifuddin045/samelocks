@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import type { SavedReceipt } from '@samelocks/server'
 import { Shell } from '@/components/Shell'
+import { pageMeta } from '@/lib/meta'
 import { fromCells } from '@/lib/model'
 import { SAMPLES } from '@/lib/source'
 import { database } from '@/lib/server'
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = await read((await params).id), robots = { index: false }
   if (!('saved' in found)) return { title: 'Shared result', robots }
   const { saved } = found, title = `${nameOf(saved.source)}: ${'version' in saved ? SHORT[saved.status] : headline(fromCells(saved.cells), saved.passed)}`, description = saved.ranBy === 'server' ? 'A check that ran on the SameLocks server.' : `What a visitor’s ${saved.source.kind === 'local' ? 'computer' : 'browser'} reported.${saved.source.kind === 'local' ? '' : ' You can run the same check yourself.'}`
-  return { title, description, robots, openGraph: { title, description } }
+  return { ...pageMeta(title, description), robots }
 }
 function Saved({ saved }: { saved: SavedReceipt }) {
   const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(saved.created_at))

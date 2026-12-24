@@ -9,11 +9,12 @@ import { ErrorDrawing, ErrorPanel } from '@/components/ErrorPanel'
 import { FileButton } from '@/components/Field'
 import { RepoForm } from '@/components/RepoForm'
 import { Rich } from '@/components/Rich'
-import { Ask, Card } from '@/components/Section'
+import { SampleLink } from '@/components/SampleLink'
+import { Ask, Card, LinkRow, LinkRows } from '@/components/Section'
 import { Busy } from '@/components/Spinner'
 import { describe } from '@/lib/change'
 import { byNeed, stopMove, type Move, type Tested } from '@/lib/move'
-import { NO_OPTIONS, checkUrl, type Source } from '@/lib/source'
+import { NO_OPTIONS, changeUrl, checkUrl, type Source } from '@/lib/source'
 import { RUN_TROUBLE } from '@/lib/trouble'
 import { cap, count, names } from '@/lib/words'
 import { Findings } from './Outcome'
@@ -35,7 +36,7 @@ function Start({ move, source, lost, onRepo, onFiles }: Props) {
       <RepoForm key={address + (move?.stage ?? '')} start={address} first={repo ? (move?.trouble ?? null) : null} action="Check for changes" onRepo={onRepo} notice={repo ? says : null} hint={<>The repo must hold <code>samelocks.json</code> from your download, and your <code>migrations</code> folder.</>} />
       <p className="or">or</p>
       <div className="field"><h2 className="label">Private repo? Use files from your computer</h2><div><FileButton accept=".sql,.json" onFiles={onFiles}>Choose files</FileButton></div>{!repo && says}<p className="hint">Pick <code>samelocks.json</code> and everything in <code>migrations</code>. They stay in this browser.</p></div>
-    </div></Ask></>
+    </div></Ask>{!source && !says && <LinkRows><LinkRow title="Want to see it work first?" action={<SampleLink line href={changeUrl({ source: { kind: 'sample', name: 'crewboard' }, trying: true })}>Try a change on Crewboard</SampleLink>}>Test a migration on our sample app. You need no repo and no files.</LinkRow></LinkRows>}</>
 }
 
 function Item({ t }: { t: Tested }) {

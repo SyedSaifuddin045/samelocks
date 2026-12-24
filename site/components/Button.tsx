@@ -9,9 +9,11 @@ export function Button({ line, turn, busy, children, onClick, ref, className = '
   return <button type="button" ref={ref} className={`btn ${line ? 'line' : ''} ${className}`} {...(busy && { 'aria-disabled': true })} onClick={busy ? (e) => e.preventDefault() : onClick} {...rest}>{busy ? <Spinner /> : turn && <TurnKey />}{children}</button>
 }
 export function LinkButton({ line, turn, children, href, ...rest }: Look & Omit<ComponentProps<typeof Link>, 'className'>) {
-  return typeof href === 'string' && /^(https?:|#)/.test(href)
-    ? <a className={`btn ${line ? 'line' : ''}`} href={href} {...(href[0] !== '#' && { target: '_blank', rel: 'noreferrer' })}>{children}</a>
+  return typeof href === 'string' && /^(https?:|mailto:|#)/.test(href)
+    ? <a className={`btn ${line ? 'line' : ''}`} href={href} {...(/^http/.test(href) && { target: '_blank', rel: 'noreferrer' })}>{children}</a>
     : <Link className={`btn ${line ? 'line' : ''}`} href={href} {...rest}>{turn && <TurnKey />}{children}</Link>
 }
+/** A plain link to somewhere outside the site. */
+export const OutLink = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} {...(/^http/.test(href) && { target: '_blank', rel: 'noreferrer' })}>{children}</a>
 export const TextButton = ({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className={`text-btn ${className}`} {...rest} />
 export const Actions = ({ children }: { children: ReactNode }) => <div className="acts">{children}</div>

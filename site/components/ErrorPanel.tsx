@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Drawing, Trouble } from '@/lib/trouble'
+import { FEEDBACK } from '@/lib/links'
+import { OutLink } from './Button'
 import { Command } from './CodeBlock'
 import { Rich } from './Rich'
 
@@ -23,10 +25,12 @@ const DRAW: Record<Drawing, ReactNode> = {
 }
 export const ErrorDrawing = ({ name }: { name: Drawing }) => <svg className="drawing" viewBox="0 0 98 68" aria-hidden="true">{DRAW[name]}</svg>
 
+/** A mistyped address and a question are not problems to report. */
+const ASKS = new Set<Drawing>(['address', 'moved'])
 /** The one way the site says that something went wrong: a drawing, what happened, how to fix it, and the next step. */
 export function ErrorPanel({ trouble, look = 'boxed', id, children, extra }: { trouble: Pick<Trouble, 'what' | 'fix' | 'drawing' | 'command'>; look?: 'boxed' | 'inline' | 'large'; id?: string; /** Buttons. */ children?: ReactNode; extra?: ReactNode }) {
   return <div className={`trouble ${look}`} id={id} role={look === 'inline' ? 'alert' : undefined}>
     <ErrorDrawing name={trouble.drawing} />
-    <div className="body"><p className="what"><Rich text={trouble.what} /></p>{trouble.fix && <p><Rich text={trouble.fix} /></p>}{trouble.command && <Command>{trouble.command}</Command>}{extra}{children && <div className="acts">{children}</div>}</div>
+    <div className="body"><p className="what"><Rich text={trouble.what} /></p>{trouble.fix && <p><Rich text={trouble.fix} /></p>}{trouble.command && <Command>{trouble.command}</Command>}{extra}{children && <div className="acts">{children}</div>}{FEEDBACK && !ASKS.has(trouble.drawing) && <p className="small"><OutLink href={FEEDBACK}>Report a problem</OutLink></p>}</div>
   </div>
 }

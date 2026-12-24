@@ -7,7 +7,7 @@ import roles from '../data/samples/team-roles.json' with { type: 'json' }
 import plan from '../data/probe-plan.json' with { type: 'json' }
 import recorded from '../data/recorded.json' with { type: 'json' }
 import { TYPED, describe as say } from '../lib/change.ts'
-import { compareFiles } from '../lib/diff.ts'
+import { compareFiles, compareSql } from '../lib/diff.ts'
 import { fromGrids, tally } from '../lib/model.ts'
 import { ABOUT } from '../lib/samples.ts'
 
@@ -27,6 +27,13 @@ describe('what the site says about its samples', () => {
     expect(Object.keys(plan.expected)).toHaveLength(60); for (const [k, v] of Object.entries(plan.expected)) expect(r.target[k]?.result, k).toBe(v)
   })
   it('explains each edit to the SQL', () => { const f = compareFiles(crewboard.sql, base.translation, []); expect(f).toHaveLength(4); for (const x of f) for (const h of x.hunks) expect(h.why).toMatch(/\.$/) })
+  it('says why each part was taken out, and never that it means the same', async () => {
+    const hunks = compareFiles(chat.sql, (await run({ ...chat, acceptOwnerPolicies: [] })).translation).flatMap((f) => f.hunks), about = (sql: string) => hunks.filter((h) => h.before.text.includes(sql)).map((h) => h.why)
+    for (const h of hunks) if (h.after.text.includes('[samelocks] removed')) expect(h.why).not.toMatch(/same meaning|same rule/)
+    expect(about('create extension if not exists pg_cron')).toEqual([expect.stringMatching(/^Amplify has no pg_cron\. Run the job/)]); expect(about('cron.schedule')).toEqual([expect.stringMatching(/^Amplify has no pg_cron\./)])
+    expect(about('supabase_realtime')).toEqual([expect.stringMatching(/^Amplify has no realtime\./)]); expect(about('storage.buckets')).toEqual([expect.stringMatching(/^Amplify has no storage schema\./)]); expect(about('Avatar upload')).toEqual([expect.stringMatching(/^Amplify has no storage schema\./)])
+  })
+  it('has a plain word for a part with no reason of its own', () => { expect(compareSql('select 1;\nselect 2;', 'select 1;\n-- [samelocks] removed: x\nselect 1;', []).map((h) => h.why)).toEqual(['This was removed.']); expect(compareSql('a\nb\nc', 'a\nc', []).map((h) => h.why)).toEqual(['This was removed.']) })
 })
 
 const CASES: Record<string, [sql: string, outcome: ChangeReport['outcome'], title: string]> = {

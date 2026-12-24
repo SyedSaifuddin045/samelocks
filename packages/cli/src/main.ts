@@ -21,7 +21,7 @@ Your real database is never touched, and nothing is uploaded unless you add --sh
 
   samelocks check [folder or GitHub repo]     who can get in today
   samelocks change <file.sql ...>             does a new migration let anyone in? Use - to read it from a pipe
-  samelocks move [folder] [--out new-folder]  is it safe to move from Supabase to Amplify? --out writes the moved app
+  samelocks move [folder] [--out new-folder]  is it safe to move from Supabase to Amplify? --out writes the files to copy over your project
 
   --json             print the answer as JSON
   --share            save names and results, never SQL, and print a link to see them

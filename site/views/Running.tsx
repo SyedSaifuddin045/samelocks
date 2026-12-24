@@ -30,7 +30,7 @@ function words(run: Run, { phase, left, right, model }: Shown): [title: string, 
   }
 }
 /** The check as it happens. Every cut in the keys is a result that has already arrived. */
-export function Running({ run, onResult }: { run: Run; onResult: () => void }) {
+export function Running({ run, onResult, asked }: { run: Run; onResult: () => void; /** The person already wants the result. */ asked: boolean }) {
   const still = useStill(), shown = usePlayback(run, still), [person, setPerson] = useState<Person>('stranger'), done = shown.phase === 'done', [title, line] = words(run, shown)
   const looser = done && shown.model.all.some((p) => p.verdict === 'looser')
   // It is the stranger's key, unless someone else is the one who now gets in.
@@ -44,7 +44,7 @@ export function Running({ run, onResult }: { run: Run; onResult: () => void }) {
       <p className="sr" role="status">{said}</p>
       <div className="band-body"><Keys model={shown.model} person={holder} settled={done} live={!still && !done} keep={!looser} /></div>
       <div className="band-foot">{run.auto ? <Countdown auto={run.auto} /> : loading(run) ? <LoadBar load={run.load!} /> : <p>{done ? explain(shown.model, holder) : 'Both keys belong to the stranger. Each cut that appears opens a lock.'}</p>}
-        <Actions>{done ? <Button onClick={onResult}>See every detail</Button> : <><Button line onClick={() => stop(run.key)}>Stop</Button><Button onClick={onResult}>Skip to the result</Button></>}</Actions></div>
+        <Actions>{done ? <Button onClick={onResult}>See every detail</Button> : <><Button line onClick={() => stop(run.key)}>Stop</Button>{asked ? <p role="status">We will show the result as soon as it is ready.</p> : shown.left > 0 && <Button onClick={onResult}>Skip to the result</Button>}</>}</Actions></div>
     </Band>
     <section className="wrap sec near run-chart">{shown.model.all.length > 0 && <PermissionChart model={shown.model} person={person} onPerson={setPerson} live />}</section>
   </>

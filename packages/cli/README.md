@@ -18,6 +18,8 @@ npx samelocks check .
 | `samelocks change <file.sql ...>` | Does this new migration let anyone in? |
 | `samelocks move [folder] [--out new-folder]` | Is it safe to move from Supabase to Amplify? |
 
+`move --out` writes only the files to copy over your project, with a `GUIDE.md` that says how. It is not a whole app, so that folder does not build by itself. Nothing is written unless the move is safe.
+
 Add `--json` for scripts and AI agents.
 
 | Exit code | Meaning |

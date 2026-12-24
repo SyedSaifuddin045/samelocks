@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Hatch } from '@/components/Shell'
 import { WarmUp } from '@/components/WarmUp'
 import { Motion } from '@/components/Motion'
+import { ABOUT_SITE, LEAD, pageMeta } from '@/lib/meta'
 import '@/styles/tokens.css'
 import '@/styles/base.css'
 import '@/styles/controls.css'
@@ -16,14 +17,11 @@ const ui = localFont({ src: './fonts/special-gothic-latin-wdth-normal.woff2', va
 const statement = localFont({ src: './fonts/special-gothic-expanded-one-latin-400-normal.woff2', variable: '--font-statement', weight: '400' })
 const mono = localFont({ src: './fonts/sometype-mono-latin-wght-normal.woff2', variable: '--font-mono', weight: '400 700', preload: false, adjustFontFallback: false, fallback: ['ui-monospace', 'monospace'] })
 
-const about = 'See who can get into your app today. Then move it to AWS Amplify, and find out if anyone new gets in.'
 export const metadata: Metadata = {
+  ...pageMeta(LEAD, ABOUT_SITE),
   metadataBase: new URL(process.env.SITE_URL ?? 'http://localhost:3000'),
   title: { default: 'SameLocks: do the locks still work?', template: '%s · SameLocks' },
-  description: about,
   applicationName: 'SameLocks',
-  openGraph: { type: 'website', siteName: 'SameLocks', title: 'You moved your app to AWS. Do the locks still work?', description: about },
-  twitter: { card: 'summary_large_image' },
 }
 export const viewport: Viewport = { themeColor: '#dfe6e4', colorScheme: 'light' }
 

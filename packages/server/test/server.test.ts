@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { loadTarget, compare } from '@samelocks/engine'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fetchRepo, parseUrl, probeRoutes, readReceipt, receiptRoutes, type ProbeResult, type ProbeState, type Receipt, type Rpc } from '../src/index.ts'
 
 function tar(files: Record<string, string>, sha = 'a'.repeat(40)) {
@@ -35,6 +35,9 @@ describe('reading a repo', () => {
     expect(await code(fetchRepo('github.com/a/b', serve(tar({ 'src/a.ts': '' }))))).toBe('no_migrations')
     expect(await code(fetchRepo('github.com/a/b', serve(Buffer.from('not a tarball'))))).toBe('unreadable')
     expect(await code(fetchRepo('github.com/a/b', (async () => { throw new Error('down') }) as unknown as typeof fetch))).toBe('github_down')
+    // Our own limit ran out before GitHub sent anything, as happens with a very large repo.
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('Too long.', 'TimeoutError')))
+    try { expect(await code(fetchRepo('github.com/a/b', (async (_: string, o: RequestInit) => { throw o.signal!.reason }) as unknown as typeof fetch))).toBe('too_slow') } finally { limit.mockRestore() }
     expect(await code(fetchRepo('github.com/a/b', serve(tar(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`src/${i}.ts`, 'x'.repeat(400e3)]))))))).toBe('too_large')
   })
   const L = 'samelocks.json', N = 'migrations/2_b.sql'

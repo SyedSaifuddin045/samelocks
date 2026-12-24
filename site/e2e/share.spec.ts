@@ -49,3 +49,13 @@ test.describe('the live check', () => {
   test('no answer: asks again by itself, then says so', async ({ page }) => { let n = 0; await page.route('**/api/probe', (r) => { n++; return r.abort() }); await page.goto('/aws'); await expect(h1(page)).toHaveText('We could not reach the live check.', { timeout: 20_000 }); expect(n).toBe(4) })
   test('not set up on this copy', async ({ page }) => { await page.goto('/aws'); await expect(h1(page)).toHaveText('The live check is not set up here.'); await expect(page.getByRole('link', { name: 'Check Crewboard' })).toBeVisible() })
 })
+
+test('each public page has its own words and address, and a missing one has neither', async ({ page }) => {
+  const seen = new Set<string>(), read = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`).first().getAttribute('content'), paths = ['/', '/check', '/change', '/agents', '/aws', '/how-we-know']
+  for (const path of paths) {
+    await page.goto(path); expect(new URL((await page.locator('link[rel=canonical]').getAttribute('href'))!).pathname, path).toBe(path); expect(new URL((await read('og:url'))!).pathname, path).toBe(path); expect(await read('twitter:title'), path).toBe(await read('og:title')); expect(await read('og:image'), path).toContain('opengraph-image'); expect(await read('twitter:image'), path).toContain('opengraph-image'); seen.add((await read('og:title'))!)
+  }
+  expect(seen.size).toBe(paths.length)
+  const map = await (await page.request.get('/sitemap.xml')).text(); expect(map.match(/<loc>/g)).toHaveLength(paths.length); expect(map).not.toContain('/r/'); expect(await (await page.request.get('/robots.txt')).text()).toContain('Sitemap:'); expect((await page.request.get('/favicon.ico')).headers()['content-type']).toMatch(/icon/)
+  for (const path of ['/nothing-here', '/r/nothing-here']) { await page.goto(path); await expect(page.locator('link[rel=canonical]')).toHaveCount(0); await expect(page.locator('.top nav a')).toHaveText('Check your app') }
+})

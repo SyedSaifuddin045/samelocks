@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { NextConfig } from 'next'
+import { feedbackLink } from './lib/links'
 
 const dev = process.env.NODE_ENV === 'development'
 
@@ -26,10 +27,12 @@ const csp = [
 /** Written by scripts/pack.mjs, which the build runs first. */
 const sizes = JSON.parse(readFileSync(path.join(import.meta.dirname, 'generated/sizes.json'), 'utf8')) as Record<'libpg-query' | 'pglite-program' | 'pglite-data', { packed: number; full: number }>
 
+if (process.env.FEEDBACK_URL && !feedbackLink(process.env.FEEDBACK_URL, false)) console.warn('FEEDBACK_URL is not used, because it does not start with https:// or mailto:.')
+
 const config: NextConfig = {
   // How much a check has to load, and how large each file is once unpacked.
-  // The site's address is written in during the build too, because the server that answers links does not know it.
-  env: { SITE_URL: process.env.SITE_URL ?? 'http://localhost:3000', ENGINE_BYTES: String(Object.values(sizes).reduce((n, f) => n + f.packed, 0)), ENGINE_FULL: [sizes['libpg-query'], sizes['pglite-program'], sizes['pglite-data']].map((f) => f.full).join() },
+  // The site's address and the one for reporting problems are written in during the build too, because the server that answers links does not know them.
+  env: { SITE_URL: process.env.SITE_URL ?? 'http://localhost:3000', FEEDBACK_URL: process.env.FEEDBACK_URL ?? '', ENGINE_BYTES: String(Object.values(sizes).reduce((n, f) => n + f.packed, 0)), ENGINE_FULL: [sizes['libpg-query'], sizes['pglite-program'], sizes['pglite-data']].map((f) => f.full).join() },
   // The engine and the server are TypeScript source in this repo.
   transpilePackages: ['@samelocks/engine', '@samelocks/server'],
   turbopack: { root: path.join(import.meta.dirname, '..') },

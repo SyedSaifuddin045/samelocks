@@ -4,7 +4,7 @@ import { expose, readFacts, unsettled, type Exposure, type Facts } from './expos
 import { unsupported } from './rules.ts'
 import { openPostgres, type Opened, type PostgresOptions, type Problem } from './postgres.ts'
 import { loadSource, loadTarget, type LoadError, type World } from './simulate.ts'
-import { parseFile } from './sql.ts'
+import { parseFile, relName, type Node, type Statement } from './sql.ts'
 import { Tracer } from './trace.ts'
 import { translate, USER_ID_NAMES } from './translate.ts'
 import { PROMOTIONS, cellKey, type Callable, type Grid, type SqlFile, type Translation, type Verdict } from './types.ts'
@@ -67,6 +67,28 @@ async function refuse(FILE: string, sql: string, empty: boolean, anything: boole
       : s.kind === 'VariableSetStmt' ? 'Settings such as role and row_security cannot be tested here. Remove this line.' : unsupported(s)
     return why ? [{ file: FILE, line: s.line, statement: s.text.slice(0, 120), message: why }] : []
   })
+}
+
+/** Parts of a SELECT that can only read. Anything else, such as a function, an operator or a cast, may run code of the project's own. */
+const READS = new Set(['SelectStmt', 'ResTarget', 'A_Const', 'ColumnRef', 'A_Star', 'String', 'RangeVar', 'BoolExpr', 'NullTest'])
+/** Whether a statement changes rows. A SELECT is cleared only when every part of it is known to read and no more. */
+export function touches(s: Statement, isTable: (name: string) => boolean): 'yes' | 'maybe' | null {
+  if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'MergeStmt', 'CallStmt', 'TruncateStmt'].includes(s.kind)) return 'yes'
+  if (['ExecuteStmt', 'ExplainStmt'].includes(s.kind)) return 'maybe'
+  if (s.kind !== 'SelectStmt') return null
+  let found: 'yes' | 'maybe' | null = null
+  const look = (n: Node): void => {
+    if (Array.isArray(n)) return n.forEach(look)
+    if (!n || typeof n !== 'object') return
+    for (const [k, v] of Object.entries<Node>(n)) {
+      if (k === 'intoClause' || /^(Insert|Update|Delete|Merge)Stmt$/.test(k)) found = 'yes'
+      // A view can call a function, and so can `t.name` when t has no such column.
+      else if (found !== 'yes' && ((/^[A-Z]/.test(k) && !READS.has(k)) || (k === 'RangeVar' && !isTable(relName(v))) || (k === 'ColumnRef' && v.fields.length > 1 && !v.fields.at(-1).A_Star))) found = 'maybe'
+      look(v)
+    }
+  }
+  look(s.node)
+  return found
 }
 
 /** Finds user IDs and functions again, now including the ones the change adds. */
@@ -150,7 +172,8 @@ export async function testChange(input: ChangeInput, onCell?: (side: 'before' | 
     const added = expose(is, after, now, true, new Set([...is.kinds].filter(([n, k]) => was.kinds.get(n) !== k).map(([n]) => n)))
     const notes = explain(was, is, after, verdicts)
     for (const s of statements) {
-      if (['InsertStmt', 'UpdateStmt', 'DeleteStmt', 'MergeStmt', 'SelectStmt', 'CallStmt', 'TruncateStmt'].includes(s.kind)) notes.push({ what: `${place(s)}: changes data`, why: 'We test rules, not your real rows. If this fills in roles, owners or members, check who it gives access to.' })
+      const data = touches(s, (t) => is.kinds.get(t) === 'table')
+      if (data) notes.push({ what: `${place(s)}: ${data === 'yes' ? 'changes' : 'may change'} data`, why: `${data === 'yes' ? '' : 'It runs code that we do not look inside. '}We test rules, not your real rows. If this fills in roles, owners or members, check who it gives access to.` })
       if (s.kind === 'DoStmt') notes.push({ what: `${place(s)}: DO block`, why: 'We tested its result on empty tables. With real rows it may do something else.' })
     }
     // The original leaves these out when it loads, so without a note they would look tested.

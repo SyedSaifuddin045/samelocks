@@ -30,7 +30,8 @@ export function CheckPage() {
   useEffect(() => { if (gone && place) router.replace(changeUrl({ source: place.source })) }, [gone])
 
   if (!place) { const typed = params.get('repo'), read = typed ? readAddress(typed) : null; return <Shell nav={<Link href="/how-we-know">How we know</Link>}><Own start={typed ?? ''} first={read && 'problem' in read ? TROUBLE[read.problem] : null} /></Shell> }
-  const go = (change: Partial<typeof place>) => router.push(checkUrl({ ...place, ...change }), { scroll: false }), again = () => void begin(place.source, place.options, { fresh: true }), other = () => router.push('/#own')
+  // Another part of the same page, so nothing is asked of the server and it works offline too. Next.js follows the address.
+  const go = (change: Partial<typeof place>) => history.pushState(null, '', checkUrl({ ...place, ...change })), again = () => void begin(place.source, place.options, { fresh: true }), other = () => router.push('/#own')
   const repoTrouble = run?.stage === 'trouble' && place.source.kind === 'repo' && !run.files
   const asks = repoTrouble || step === 'ask', how = <Link href="/how-we-know">How we know</Link>
   return <Shell {...(asks ? { nav: how } : { here: step === 'today' || step === 'trying' ? TODAY : title })}><Boundary>
@@ -41,6 +42,6 @@ export function CheckPage() {
       : step === 'trying' ? <Trying run={run} />
       : step === 'today' ? <Today run={run} onCompare={() => go({ view: 'compare' })} onRole={(as) => (as === place.options.as ? again() : go({ options: { ...place.options, as } }))} onAgain={again} onOther={other} />
       : step === 'result' ? <Result key={run.key} run={run} onAccept={(accept) => go({ view: 'compare', options: { ...place.options, accept } })} onAgain={again} onOther={other} />
-      : <Running key={run.key} run={run} onResult={() => go({ view: 'result' })} />}
+      : <Running key={run.key} run={run} asked={place.view === 'result'} onResult={() => go({ view: 'result' })} />}
   </Boundary></Shell>
 }

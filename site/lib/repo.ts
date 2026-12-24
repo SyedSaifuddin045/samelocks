@@ -68,7 +68,8 @@ export async function readRepo(address: string, { signal, onAuto, fresh, get = f
       if (!(e instanceof TypeError)) throw e
       trouble = TROUBLE.failed
     }
-    if (!trouble.again) throw new Failed(trouble)
+    // A repo that was too slow once will be again, so another try is for the person to choose.
+    if (!trouble.again || trouble.code === 'too_slow') throw new Failed(trouble)
     if (trouble.code === 'slow_down') {
       if (waited) throw new Failed(trouble)
       waited = true

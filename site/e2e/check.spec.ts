@@ -44,7 +44,8 @@ test.describe('not a pass', () => {
     await expect(page.locator('.band')).toContainText('an ordinary user can make themselves an admin'); await expect(page.locator('.band').getByRole('tab', { name: /Another user/ })).toHaveAttribute('aria-selected', 'true')
     await expect(h1(page)).toHaveText('Someone can now make themselves an admin.'); await expect(page.locator('.band.stopped')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Do not use this translation' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Take it' })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'What changed in the SQL' })).toHaveCount(0); await never(page)
-    await expect(page.getByRole('link', { name: 'Report this' })).toHaveAttribute('href', /^https:\/\/github\.com\/.*issues\/new/)
+    // The repo is private and no other place to report is set, so there is no link that leads nowhere.
+    await expect(page.getByRole('link', { name: 'Report this' })).toHaveCount(0); await expect(page.locator('main')).not.toContainText('Reporting this'); await expect(page.locator('a[href*="github.com"]')).toHaveCount(0)
   })
   test('some SQL does not load', async ({ page }) => {
     await serve(page, REPOS.partly); await page.goto('/check?repo=someone/their-app'); await page.getByRole('button', { name: 'See every detail' }).click()
@@ -117,6 +118,43 @@ const breakWorkers = (page: Page, times: number) => page.addInitScript((left) =>
   window.Worker = class extends Real { constructor(u: string | URL, o?: WorkerOptions) { super(u, o); if (left-- > 0) this.addEventListener('message', (e) => { if (e.data.stage === 'cell') this.dispatchEvent(new ErrorEvent('error', { message: 'out of memory' })) }) } }
 }, times)
 
+test.describe('the same repo again, after it changed', () => {
+  test('it could not be read, then it was fixed', async ({ page }) => {
+    await refuse(page, 'not_found'); await page.goto('/check?repo=someone/their-app&view=today'); await expect(page.getByRole('alert').filter({ hasText: 'private' })).toBeVisible()
+    await serve(page, REPOS.amplify); await page.getByRole('button', { name: 'Check this app' }).click(); await expect(h1(page)).toHaveText('Anyone can change your notes.')
+  })
+  test('stopped while it was read, then checked', async ({ page }) => {
+    await page.route('**/api/repo?**', () => {}); await page.goto('/check?repo=someone/their-app&view=today'); await page.getByRole('button', { name: 'Stop', exact: true }).click(); await expect(page.getByRole('button', { name: 'Check this app' })).toBeVisible()
+    await page.unroute('**/api/repo?**'); await serve(page, REPOS.amplify); await page.getByRole('button', { name: 'Check this app' }).click(); await expect(h1(page)).toHaveText('Anyone can change your notes.')
+  })
+  const LOCKED = { ...REPOS.amplify, amplify: [{ path: 'migrations/20270101000000_notes.sql', sql: 'create table public.notes (id uuid primary key default gen_random_uuid(), author_id text not null, body text);\nalter table public.notes enable row level security;' }] }
+  test('from the first page: the new result, not the old one', async ({ page }) => {
+    await serve(page, REPOS.amplify); await ask(page); await expect(h1(page)).toHaveText('Anyone can change your notes.')
+    await serve(page, LOCKED); await page.getByRole('link', { name: /SameLocks/ }).first().click(); await page.getByLabel('Your public GitHub repo').fill(ADDRESS); await page.getByRole('button', { name: 'Check this app' }).click()
+    await expect(page).toHaveURL(/view=today/); await expect(page.getByRole('heading', { name: 'Every table, view and function' })).toBeVisible(); await expect(h1(page)).not.toHaveText('Anyone can change your notes.')
+  })
+  test('"Check again" reads a new copy, on both pages', async ({ page }) => {
+    const asked: string[] = []; page.on('request', (r) => { if (r.url().includes('/api/repo')) asked.push(r.url()) })
+    await serve(page, REPOS.amplify); await page.goto('/check?repo=someone/their-app&view=today'); await expect(h1(page)).toHaveText('Anyone can change your notes.')
+    await serve(page, LOCKED); await page.getByRole('button', { name: 'Check again', exact: true }).click(); await expect(h1(page)).not.toHaveText('Anyone can change your notes.'); await expect(page.getByRole('heading', { name: 'Every table, view and function' })).toBeVisible(); expect(new Set(asked).size).toBe(2)
+    await serve(page, REPOS.supabase); await page.goto('/check?repo=someone/their-app&view=result'); await expect(h1(page)).toHaveText(MATCH)
+    await serve(page, REPOS.looser); await page.getByRole('button', { name: 'Check again', exact: true }).click(); await expect(h1(page)).toHaveText('Someone can now make themselves an admin.'); await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible()
+  })
+  test('a sample has nothing new to read', async ({ page }) => { await page.goto('/check?sample=crewboard&view=result'); await expect(h1(page)).toHaveText(MATCH); await expect(page.getByRole('button', { name: 'Check again', exact: true })).toHaveCount(0) })
+})
+test.describe('a sample, while offline', () => {
+  test('a check that is done can still be read', async ({ page, context }) => {
+    await page.goto('/check?sample=crewboard'); await page.getByRole('button', { name: 'See every detail' }).waitFor(); await context.setOffline(true); await page.getByRole('button', { name: 'See every detail' }).click(); await expect(page).toHaveURL(/view=result/); await expect(page.getByRole('heading', { name: 'Take it' })).toBeVisible(); await page.goBack(); await expect(page).toHaveURL('/check?sample=crewboard')
+  })
+  test('waits, says so, and opens when back', async ({ page, context }) => {
+    await page.goto('/'); await page.waitForLoadState('networkidle'); await context.setOffline(true); await page.locator('#own').getByRole('link', { name: 'Check Chat' }).click(); const says = page.getByText('You are offline. We will open the sample as soon as you are back.')
+    await expect(says).toBeVisible(); await expect(page).toHaveURL('/')
+    // The last one pressed is the one that opens.
+    await page.locator('#own').getByRole('link', { name: 'Check Team roles' }).click(); await expect(says).toHaveCount(1); await context.setOffline(false)
+    await expect(page).toHaveURL('/check?sample=team-roles'); await page.getByRole('button', { name: 'See every detail' }).click(); await expect(h1(page)).toHaveText(MATCH)
+  })
+})
+
 test.describe('leaving, stopping and coming back', () => {
   test('stopped: keeps what arrived, and is no pass', async ({ page }) => {
     await serve(page, REPOS.loops); await page.goto('/check?repo=someone/their-app'); await page.getByRole('button', { name: 'Stop', exact: true }).click(); await expect(h1(page)).toHaveText('Stopped.'); await never(page); await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0); await expect(page.getByRole('button', { name: 'Run it again' })).toBeVisible()
@@ -128,6 +166,34 @@ test.describe('leaving, stopping and coming back', () => {
   test('refresh and back never show an empty page', async ({ page }) => {
     await page.goto('/check?sample=crewboard'); await page.reload(); await page.getByRole('button', { name: 'See every detail' }).click(); await expect(page).toHaveURL(/view=result/); await expect(h1(page)).toHaveText(MATCH)
     await page.goBack(); await expect(h1(page)).toHaveText(MATCH); await page.goForward(); await expect(page.getByRole('heading', { name: 'Take it' })).toBeVisible(); await page.reload(); await expect(h1(page)).toHaveText(MATCH); await expect(page.getByRole('heading', { name: 'Take it' })).toBeVisible()
+  })
+  test('a suggested rule in use is not offered again', async ({ page }) => {
+    await page.goto('/check?sample=crewboard&view=result&accept=invoices'); await expect(h1(page)).toHaveText(MATCH); const main = page.locator('main')
+    await expect(main).toContainText('It now ships with this rule in use'); await expect(main).not.toContainText('It now ships locked'); await expect(page.getByRole('group', { name: 'The rule in use' })).toContainText('samelocks_owner_only'); await expect(page.getByRole('button', { name: /Use this rule/ })).toHaveCount(0)
+  })
+  test('from one permission to the SQL of its table', async ({ page }) => {
+    await page.goto('/check?sample=crewboard&view=result'); await page.getByRole('heading', { name: 'Take it' }).waitFor(); await page.locator('#chart .cell:visible').first().click(); await page.getByRole('dialog').getByRole('link', { name: 'See the SQL for this table' }).click()
+    const heading = page.locator('#changed h2'); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(heading).toBeFocused(); await page.waitForTimeout(400); await expect(heading).toBeInViewport()
+  })
+  test('the chart says when "Changes only" hides a table', async ({ page }) => {
+    const many = Array.from({ length: 13 }, (_, i) => `create table public.room_${i} (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id));${i ? `\nalter table public.room_${i} enable row level security;\ncreate policy own on public.room_${i} for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);` : ''}`).join('\n')
+    await serve(page, { ...REPOS.supabase, code: [], sql: [{ path: 'supabase/migrations/20260101000000_init.sql', sql: many }] }); await page.goto('/check?repo=someone/their-app&view=result'); const only = page.getByRole('switch', { name: 'Changes only' }), box = page.getByLabel(/Find a table/); await only.waitFor()
+    if ((await only.getAttribute('aria-checked')) !== 'true') await only.click(); await box.fill('room_7'); await expect(page.locator('.chart-none')).toContainText('Turn off “Changes only”'); await box.fill('zebra'); await expect(page.locator('.chart-none')).toHaveText('No table has that name.')
+    // The part that takes a finger is larger than the switch looks.
+    const b = (await only.boundingBox())!, was = await only.getAttribute('aria-checked'); await page.mouse.click(b.x + b.width / 2, b.y - 8); await expect(only).not.toHaveAttribute('aria-checked', was!)
+  })
+  test('the live check leads back to the app you came from', async ({ page }) => {
+    await page.route('**/api/probe', (r) => r.fulfill({ status: 503, json: { code: 'unavailable' } })); await page.goto('/check?sample=chat&view=result'); await page.getByRole('link', { name: 'See the live check' }).click(); await page.getByRole('link', { name: 'Back to the result' }).click(); await expect(page).toHaveURL('/check?sample=chat&view=result')
+    for (const q of ['', '?sample=//evil.test', '?repo=https://evil.test/a']) { await page.goto(`/aws${q}`); await expect(page.locator('.top nav a')).toHaveText('Crewboard’s result'); await expect(page.locator('.top nav a')).toHaveAttribute('href', '/check?sample=crewboard&view=result') }
+  })
+  test('"Skip to the result" is there only when it can skip something', async ({ page }) => {
+    let free = () => {}; const wait = new Promise<void>((r) => { free = r }); await page.context().route('**/*.bin', async (r) => { await wait; await r.continue() }); const skip = page.getByRole('button', { name: 'Skip to the result' })
+    await page.goto('/check?sample=crewboard&view=result'); await expect(page.getByText('We will show the result as soon as it is ready.')).toBeVisible(); await expect(skip).toHaveCount(0); await page.goto('/check?sample=crewboard'); await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible(); await expect(skip).toHaveCount(0)
+    free(); await page.getByRole('button', { name: 'See every detail' }).waitFor()
+  })
+  test('the tab says what the page shows, also when opened directly', async ({ page }) => {
+    for (const [path, title] of [['/check?sample=crewboard&view=result', 'Crewboard result'], ['/change?sample=crewboard&try=1', 'Try a change'], ['/check', 'Check your own app']]) { await page.goto(path!); await expect(page).toHaveTitle(`${title} · SameLocks`); await page.waitForTimeout(600); await expect(page).toHaveTitle(`${title} · SameLocks`) }
+    await page.getByRole('link', { name: 'How we know' }).first().click(); await expect(page.locator('h1')).toHaveText(/How we know/); await expect(page).toHaveTitle('How we know · SameLocks')
   })
   test('/check with nothing to check asks for an app', async ({ page }) => { await page.goto('/check'); await expect(h1(page)).toHaveText('Check your own app'); await page.goto('/check?repo=nonsense'); await expect(page.getByRole('alert').filter({ hasText: 'web address' })).toBeVisible() })
   test('text from a repo is never read as HTML', async ({ page }) => {

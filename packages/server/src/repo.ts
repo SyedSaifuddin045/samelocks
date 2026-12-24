@@ -59,12 +59,14 @@ export async function* untar(stream: AsyncIterable<Uint8Array>, want: (path: str
   }
 }
 
+const tooSlow = () => new Refusal(504, 'too_slow', 'This repo took too long to download.')
 export async function fetchRepo(input: string, get: typeof fetch = fetch, onCommit?: (sha: string) => void | Promise<void>): Promise<RepoFiles> {
   const { owner, name, ref } = parseUrl(input), signal = AbortSignal.timeout(LIMIT.ms)
   let res: Response
   // Only this host is ever contacted, and a redirect to another one is refused.
   try { res = await get(`https://codeload.github.com/${owner}/${name}/tar.gz/${ref.split('/').map(encodeURIComponent).join('/')}`, { redirect: 'error', signal, headers: { 'user-agent': 'repo-reader' } }) }
-  catch { throw new Refusal(502, 'github_down', 'GitHub did not answer. Try again, or use a sample.') }
+  // For a very large repo, GitHub says nothing until it has packed all of it. Then our own limit ends the wait, and GitHub is not down.
+  catch { throw signal.aborted ? tooSlow() : new Refusal(502, 'github_down', 'GitHub did not answer. Try again, or use a sample.') }
   if (res.status === 404) throw new Refusal(404, 'not_found', 'That repo is private or does not exist. Only public repos work here.')
   if (!res.ok || !res.body) throw new Refusal(502, 'github_down', 'GitHub did not answer. Try again, or use a sample.')
 
@@ -80,7 +82,7 @@ export async function fetchRepo(input: string, get: typeof fetch = fetch, onComm
   } catch (e) {
     if (e instanceof Refusal || e instanceof Known) throw e
     if (e instanceof Refused) throw refusal(e)
-    throw signal.aborted ? new Refusal(504, 'too_slow', 'This repo took too long to download.') : new Refusal(502, 'unreadable', 'GitHub sent something we could not read.')
+    throw signal.aborted ? tooSlow() : new Refusal(502, 'unreadable', 'GitHub sent something we could not read.')
   }
   finally { source.destroy() }
   try { return { repo: `${owner}/${name}`, commit, ...picked.done() } } catch (e) { throw refusal(e) }

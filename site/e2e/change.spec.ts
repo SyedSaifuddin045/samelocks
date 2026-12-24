@@ -22,6 +22,14 @@ test.describe('Try a change', () => {
     await page.goto('/change?sample=crewboard&try=1'); const sql = 'do $$ begin loop perform 1; end loop; end $$;', box = page.getByRole('textbox', { name: 'Your migration' }); await box.fill(sql); await page.getByRole('button', { name: 'Test this change' }).click(); await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Test this change' })).toBeVisible(); await expect(box).toHaveText(sql); await expect(main(page)).not.toContainText('nobody new got in')
   })
+  test('an answer goes away when the SQL changes', async ({ page }) => {
+    await page.goto('/change?sample=crewboard&try=1'); await expect(page.locator('.cm-editor')).toBeVisible(); const box = page.getByRole('textbox', { name: 'Your migration' }), go = page.getByRole('button', { name: 'Test this change' }), out = page.locator('.out-place')
+    await box.fill(NEW.index[1]); await go.click(); await expect(out).toContainText(CLEAR); await box.fill(NEW.open[1]); await expect(out).not.toContainText('nobody new got in'); await expect(out).toContainText('This version has not been tested yet.')
+    await go.click(); await expect(out).toContainText('This lets someone new in.')
+    // Edited while it was tested: the answer to the old SQL never shows.
+    await box.fill('select pg_sleep(1);\ncreate index on public.jobs (title);'); await go.click(); await page.waitForTimeout(300); await box.fill(NEW.open[1]); await expect(out).toContainText('This version has not been tested yet.'); await page.waitForTimeout(4000); await expect(out).toContainText('This version has not been tested yet.'); await expect(go).toBeVisible()
+  })
+  test('/change offers a sample to those with no app at hand', async ({ page }) => { await page.goto('/change'); await page.getByRole('link', { name: 'Try a change on Crewboard' }).click(); await expect(h1(page)).toHaveText('Try a change'); await expect(page).toHaveURL('/change?sample=crewboard&try=1') })
   test('from the result and back again', async ({ page }) => {
     await page.goto('/check?sample=crewboard&view=result'); await page.getByRole('link', { name: 'Try a change' }).click(); await page.getByRole('textbox', { name: 'Your migration' }).fill(NEW.index[1]); await page.getByRole('link', { name: 'Back to the result' }).click(); await expect(h1(page)).toHaveText(/still match/)
     await page.goBack(); await expect(page.getByRole('textbox', { name: 'Your migration' })).toHaveText(NEW.index[1])
@@ -37,6 +45,10 @@ test.describe('After the move', () => {
     await page.getByRole('button', { name: 'Test SQL you have not saved yet' }).click(); await page.getByRole('textbox', { name: 'Your migration' }).fill('create index on public.jobs (status);'); await page.getByRole('button', { name: 'Test this change' }).click(); await expect(page.getByRole('heading', { name: CLEAR })).toBeVisible()
   })
   test('nothing new', async ({ page }) => { await back(page, await moved()); await expect(h1(page)).toHaveText('Nothing new since the move.') })
+  test('checking again finds what was added since', async ({ page }) => {
+    await back(page, await moved()); await expect(h1(page)).toHaveText('Nothing new since the move.'); await serve(page, { ...REPOS.supabase, sql: [], moved: await moved(NEW.open) }); await page.getByRole('link', { name: 'Check another app' }).click()
+    await page.getByLabel('Your public GitHub repo').fill('github.com/someone/their-app'); await page.getByRole('button', { name: 'Check this app' }).click(); await expect(h1(page)).toHaveText('One new migration lets someone in.')
+  })
   test('no samelocks.json', async ({ page }) => { await back(page, null); await expect(page.getByRole('alert').filter({ hasText: 'There is no samelocks.json in this repo.' })).toBeVisible(); await expect(page.getByLabel('Your public GitHub repo')).toHaveValue('github.com/someone/their-app'); await expect(page.getByRole('link', { name: 'See who can get in today' })).toBeVisible() })
   test('samelocks.json cannot be read', async ({ page }) => { await back(page, [{ path: 'samelocks.json', text: '{"version":1' }]); await expect(page.getByRole('alert').filter({ hasText: 'We could not read samelocks.json.' })).toBeVisible() })
   test('one of our files was changed', async ({ page }) => {

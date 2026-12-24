@@ -41,6 +41,9 @@
 
 .switch { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; min-height: 44px; cursor: pointer; }
 .switch button { width: 44px; height: 26px; border: 2px solid var(--ink); border-radius: var(--radius); padding: 0; position: relative; cursor: pointer; background: var(--sheet); flex: none; transition: background-color var(--quick); }
+/* The switch looks small, but a finger gets the full 44 by 44. */
+.switch button::after { content: ""; position: absolute; inset: -11px -2px; }
+.switch label { padding: 10px 0; cursor: pointer; }
 .switch span { position: absolute; top: 3px; bottom: 3px; left: 3px; width: 15px; background: var(--ink); border-radius: 2px; transition: transform var(--quick); }
 .switch [data-state="checked"] { background: var(--ink); }
 .switch span[data-state="checked"] { transform: translateX(18px); background: var(--sheet); }

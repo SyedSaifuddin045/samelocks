@@ -46,4 +46,6 @@ export function query({ source, options = NO_OPTIONS, view = 'compare', trying =
 }
 export const checkUrl = (p: Parameters<typeof query>[0]) => `/check?${query(p)}`
 export const changeUrl = (p: Parameters<typeof query>[0]) => `/change?${query(p)}`
+/** Remembers where someone came from, so the way back leads there. `readPlace` checks it, and it can only name a check on this site. */
+export const awsUrl = (p: Parameters<typeof query>[0]) => `/aws?${query(p)}`
 export const keyOf = (source: Source, options: Options) => query({ source, options })

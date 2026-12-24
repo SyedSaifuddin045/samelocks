@@ -19,7 +19,7 @@ export function print(a: Answer, extra: { link?: string | null; link_note?: stri
   if (a.questions.length) lines.push('', 'Questions for you', ...a.questions.map((q) => `  - ${q}`))
   if (a.left_out) lines.push('', `${a.left_out} more not shown.`)
   lines.push('', `Next: ${a.next}`)
-  if (extra.written) lines.push(`Written to: ${extra.written}`)
+  if (extra.written) lines.push(`Files to copy over your project are in ${extra.written}. They are not a whole app, so that folder does not build by itself. Follow GUIDE.md there.`)
   if (extra.link) lines.push(`See it: ${extra.link}`)
   if (extra.link_note) lines.push(extra.link_note)
   return plain(lines.join('\n'))

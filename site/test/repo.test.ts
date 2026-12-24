@@ -32,6 +32,10 @@ describe('reading a repo', () => {
     const p = play(bad(422, code))
     await expect(readRepo('github.com/a/b', p.tools)).rejects.toBeInstanceOf(Failed); expect([p.get.mock.calls.length, p.waits]).toEqual([1, []])
   })
+  it('leaves a repo that was too slow to the person, who may still try again', async () => {
+    const p = play(bad(504, 'too_slow'))
+    await expect(readRepo('github.com/a/b', p.tools)).rejects.toMatchObject({ trouble: { code: 'too_slow', again: true } }); expect([p.get.mock.calls.length, p.waits]).toEqual([1, []])
+  })
   it('counts down one minute after too many requests, then tries once', async () => {
     const p = play(bad(429, 'slow_down'), bad(429, 'slow_down'))
     await expect(readRepo('github.com/a/b', p.tools)).rejects.toMatchObject({ trouble: { code: 'slow_down' } }); expect(p.waits).toEqual([MINUTE])

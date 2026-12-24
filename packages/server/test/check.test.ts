@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { loadTarget, quickCheck, type Answer } from '@samelocks/engine'
 import { CheckStopped, TookTooLong, checkApart } from '@samelocks/engine/node'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SOURCE } from '@samelocks/engine/node-source'
 import { checkRoutes as routesWith, type CheckOptions } from '../src/check.ts'
 import { budget, readReceipt, receiptRoutes, repoRouteWithin, type Rpc } from '../src/index.ts'
@@ -87,9 +87,24 @@ describe('holding back overuse', () => {
     expect((await ask(routes, { files: FILES })).body.status).toBe('problems')
   }, 30_000)
   it('stops SQL that fills the memory', async () => {
-    const big = checkApart({ check: 'today', kind: 'supabase', files: [{ path: '1.sql', sql: 'create table big(x text); insert into big select repeat(md5(i::text), 200) from generate_series(1, 3000000) i;' }] }, { timeoutMs: 90_000, worker: SOURCE })
-    await expect(big).rejects.toThrow(/too much memory/); await expect(big).rejects.toBeInstanceOf(CheckStopped)
+    // A busy Mac squeezes memory that is not in use, so the check can also end by itself below the limit. Either way it stays bounded, and it is never a pass.
+    const before = process.memoryUsage.rss(); let most = 0
+    const watch = setInterval(() => { most = Math.max(most, process.memoryUsage.rss() - before) }, 20)
+    const end = await checkApart({ check: 'today', kind: 'supabase', files: [{ path: '1.sql', sql: 'create table big(x text); insert into big select repeat(md5(i::text), 200) from generate_series(1, 3000000) i;' }] }, { timeoutMs: 90_000, worker: SOURCE }).then((r) => r.answer, (e: unknown) => e).finally(() => clearInterval(watch))
+    if (end instanceof Error) expect(end instanceof CheckStopped || end instanceof TookTooLong, String(end)).toBe(true)
+    else expect(end).toMatchObject({ status: 'incomplete', complete: false })
+    expect(most).toBeLessThan(2000e6)
   }, 100_000)
+  it('stops a check at the memory limit, and not below it', async () => {
+    // The real reading depends on what else the computer is doing, so here we say what it is.
+    const real = process.memoryUsage.rss(), ask = (sql: string) => checkApart({ check: 'today', kind: 'supabase', files: [{ path: '1.sql', sql }] }, { timeoutMs: 30_000, worker: SOURCE })
+    let more = 0; const rss = vi.spyOn(process.memoryUsage, 'rss').mockImplementation(() => { const now = real + more; more = next; return now }); let next = 1590e6
+    try {
+      expect((await ask(OPEN)).answer.status).toBe('problems')
+      more = 0; next = 1610e6; const began = Date.now(), loop = ask('do $$ begin loop perform 1; end loop; end $$;')
+      await expect(loop).rejects.toThrow(/too much memory/); await expect(loop).rejects.toBeInstanceOf(CheckStopped); expect(Date.now() - began).toBeLessThan(10_000)
+    } finally { rss.mockRestore() }
+  }, 60_000)
   it('gives strangers no key, file or program of ours', async () => {
     process.env.SAMELOCKS_TEST_KEY = 'hunter2'
     const { answer } = await checkApart({ check: 'today', kind: 'supabase', files: [{ path: '1.sql', sql: `${OPEN} select pg_read_file('/etc/passwd'); select pg_read_file('/proc/self/environ'); copy public.notes to '/tmp/samelocks-escape';` }] }, { timeoutMs: 20_000, worker: SOURCE })

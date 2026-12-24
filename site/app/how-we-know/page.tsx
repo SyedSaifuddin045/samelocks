@@ -1,10 +1,12 @@
-import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Arrive } from '@/components/Arrive'
-import { REPO_URL, Shell } from '@/components/Shell'
+import { OutLink } from '@/components/Button'
+import { Shell } from '@/components/Shell'
+import { REPO_PUBLIC, REPO_URL } from '@/lib/links'
+import { pageMeta } from '@/lib/meta'
 
-export const metadata: Metadata = { title: 'How we know', description: 'What we compared the browser check with, what matched, and what it cannot tell you.' }
+export const metadata = pageMeta('How we know', 'What we compared the browser check with, what matched, and what it cannot tell you.', '/how-we-know')
 const Fact = ({ figure, children }: { figure: string; children: ReactNode }) => <div className="ev"><strong>{figure}</strong><p>{children}</p></div>
 const REPOS = [['full', 12, 'passed in full'], ['', 20, 'checked, but not a pass'], ['none', 9, 'could not be checked']] as const
 
@@ -23,6 +25,6 @@ export default function HowWeKnow() {
       <ul className="repos-key">{REPOS.map(([look, n, says]) => <li key={look}><i className={look} />{n} {says}</li>)}</ul>
       <p>Most of the others were blocked because their own SQL does not load from scratch, or because some permissions could not be tested.</p><p><strong>We saw no false pass, but we have no answer key to prove there are none.</strong></p></section>
     <section><h2>What this cannot tell you</h2><ul className="rows"><li>The check passes in Safari’s engine, WebKit, and in phone-sized windows, but Safari itself and real phones are untested.</li><li>Files, live updates and Edge Functions are listed, not attacked.</li><li>Our test rows are fixed. A rule that lets people in only for certain rows is reported for you to read.</li><li>Whether open access is a mistake. A public blog should be public. You decide.</li></ul></section>
-    <section><p><a href={`${REPO_URL}/tree/main/docs/evidence`} target="_blank" rel="noreferrer">Read the full test records</a></p></section>
+    {REPO_PUBLIC && <section><p><OutLink href={`${REPO_URL}/tree/main/docs/evidence`}>Read the full test records</OutLink></p></section>}
   </div></div></Shell>
 }

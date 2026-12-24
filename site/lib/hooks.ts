@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 
 const media = (q: string) => ({
   subscribe: (l: () => void) => { const m = matchMedia(q); m.addEventListener('change', l); return () => m.removeEventListener('change', l) },
@@ -37,9 +37,15 @@ export function useStepFocus(step: string) {
     document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
   }, [step])
 }
-/** The tab's title follows what the page shows. */
+/** The tab's title follows what the page shows. Next.js puts its own title in late, when a page is opened directly, so this keeps watch. */
 export function useTitle(title: string) {
-  useEffect(() => { document.title = `${title} · SameLocks` }, [title])
+  // Ends with the page itself, before the next one puts in its title.
+  useLayoutEffect(() => {
+    const want = `${title} · SameLocks`, put = () => { if (document.title !== want) document.title = want }, watch = new MutationObserver(put)
+    put()
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => watch.disconnect()
+  }, [title])
 }
 
 /** `away` while a part has not been scrolled to yet, then `came` while it moves in, then `here`. A part that is on screen from the start stays `here`, so nothing vanishes. */

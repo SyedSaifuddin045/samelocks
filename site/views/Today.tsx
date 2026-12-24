@@ -14,7 +14,7 @@ import { Keys } from '@/components/KeyPair'
 import { LoadBar } from '@/components/LoadBar'
 import { LoadErrors } from '@/components/LoadErrors'
 import { Name, Rich } from '@/components/Rich'
-import { Band, BandHead, Card, LinkRow, LinkRows, Notice, Section, SideSection } from '@/components/Section'
+import { Band, BandHead, Card, CheckAgain, LinkRow, LinkRows, Notice, Section, SideSection } from '@/components/Section'
 import { Busy } from '@/components/Spinner'
 import { Swap } from '@/components/Swap'
 import { PeopleTabs } from '@/components/Tabs'
@@ -70,6 +70,6 @@ export function Today({ run, onCompare, onRole, onAgain, onOther }: { run: Run; 
     {(fixes.length > 0 || without.length > 0) && <Boundary><SideSection title="Close it now" intro={fixes.length ? where : undefined}><div className="stack">{fixes.map((f, i) => <FixCard key={f.table} table={f.table} sql={f.sql}>{i === fixes.length - 1 && without.length > 0 && <p className="soft"><Rich text={`We have no tested fix for ${names(without.map((t) => t.name))}. Read their rules and decide who should get in.`} /></p>}</FixCard>)}
       {!fixes.length && <Card className="fix"><h3>We have no tested fix for {without.length === 1 ? 'this one' : 'these'}</h3><p><Rich text={`Look at the rules for ${names(without.map((t) => t.name))}, and decide who should get in.${without.some((t) => t.level === 'promotable') ? ' Only someone who is already an admin should be able to give out a role.' : ''}`} /></p></Card>}</div></SideSection></Boundary>}
     <LinkRows>{run.route === 'supabase' ? <LinkRow title="Moving to AWS Amplify?" action={<Button onClick={onCompare}>Move it and compare</Button>}>We translate the app, attack both versions, and show you if anyone new gets in.</LinkRow>
-      : <LinkRow title="Adding a migration?" action={<LinkButton href={changeUrl({ source: run.source, options: run.options, trying: true })}>Try a change</LinkButton>}>Test it here first, to see if it lets anyone new in.</LinkRow>}</LinkRows>
+      : <LinkRow title="Adding a migration?" action={<LinkButton href={changeUrl({ source: run.source, options: run.options, trying: true })}>Try a change</LinkButton>}>Test it here first, to see if it lets anyone new in.</LinkRow>}{again && <CheckAgain onAgain={again} />}</LinkRows>
   </>
 }

@@ -46,11 +46,31 @@ function set(key: string, change: Partial<Run>) {
   runs.set(key, { ...run, ...change })
   tell()
 }
-export const keepRepo = (address: string, repo: RepoFiles) => void repos.set(address, repo)
+const forgets = new Set<(address: string, by?: string) => void>()
+/** For results of a repo that are kept somewhere else. `by` is whoever asked for the new copy. */
+export const onForget = (f: (address: string, by?: string) => void) => void forgets.add(f)
+/** Addresses this tab has asked for. The browser may still hold the first answer, so later reads go past it. */
+const seen = new Set<string>()
+export const wasRead = (address: string) => seen.has(address)
+/** Puts a new copy in place of the old one, or none. Every result that came from the old copy goes, in all its variants, so an old result is never shown for new code. The check that asked for the new copy goes on. */
+function replace(address: string, repo: RepoFiles | null, by?: string) {
+  seen.add(address)
+  if (repo) repos.set(address, repo)
+  else repos.delete(address)
+  for (const [key, r] of runs) if (key !== by && r.source.kind === 'repo' && r.source.address === address) { stops.get(key)?.abort(); stops.delete(key); runs.delete(key) }
+  for (const f of forgets) f(address, by)
+  tell()
+}
+/** Keeps a copy that was just read. A page that shows this repo starts its check again. */
+export const keepRepo = (address: string, repo: RepoFiles, by?: string) => replace(address, repo, by)
 /** A repo that was already read, or a new copy. */
-export async function repoFor(address: string, tools: Tools = {}): Promise<RepoFiles> {
-  const repo = (!tools.fresh && repos.get(address)) || await readRepo(address, tools)
-  repos.set(address, repo)
+export async function repoFor(address: string, tools: Tools = {}, by?: string): Promise<RepoFiles> {
+  const had = tools.fresh ? null : repos.get(address), fresh = tools.fresh || wasRead(address)
+  if (had) return had
+  // The old results go now, and not once the new copy is here, because it may never come.
+  replace(address, null, by)
+  const repo = await readRepo(address, { ...tools, fresh })
+  replace(address, repo, by)
   return repo
 }
 export const getRun = (key: string) => runs.get(key) ?? null
@@ -82,7 +102,7 @@ async function work(key: string, source: Source, options: Options, fresh: boolea
     let files: Sample, route: Route | null = 'supabase', repo: RepoFiles | null = null
     if (source.kind === 'sample') files = await loadSample(source.name).catch(async (e: unknown) => { await orReload(e); throw new Failed(RUN_TROUBLE['no-start']) })
     else {
-      repo = await repoFor(source.address, { signal, fresh, onAuto: (auto) => put({ auto }) })
+      repo = await repoFor(source.address, { signal, fresh, onAuto: (auto) => put({ auto }) }, key)
       files = { sql: repo.sql, code: repo.code }
       route = choose(repo)
       if (!route) throw new Failed(TROUBLE.unreadable)

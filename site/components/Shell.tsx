@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { FEEDBACK, REPO_PUBLIC, REPO_URL } from '@/lib/links'
+import { OutLink } from './Button'
 
 export const TODAY = 'Who can get in today'
-export const REPO_URL = 'https://github.com/SyedSaifuddin045/samelocks'
 
 export const Mark = () => <svg viewBox="0 0 28 26" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M13 0A13 13 0 0 0 13 26V20H8.8L10.1 13.9A4.6 4.6 0 0 1 13 6ZM15 0A13 13 0 0 1 15 26V20H19.2L17.9 13.9A4.6 4.6 0 0 0 15 6Z" /></svg>
 /** The hatching that every drawing uses for "not tested". */
@@ -22,7 +23,8 @@ export function Shell({ here, nav, children, home = false }: { here?: string; na
     <footer className="foot"><div className="wrap">
       <p>Tested on simulated copies, never on your real database. <Link href="/how-we-know">How we know</Link></p>
       <p><Link href="/agents">For AI agents</Link></p>
-      <p><a href={REPO_URL} target="_blank" rel="noreferrer">Source code</a>, Apache-2.0. Not affiliated with AWS, Supabase, Lovable, Bolt or Replit.</p>
+      {FEEDBACK && <p><OutLink href={FEEDBACK}>Report a problem</OutLink></p>}
+      <p>{REPO_PUBLIC ? <><OutLink href={REPO_URL}>Source code</OutLink>, Apache-2.0.</> : 'Licence: Apache-2.0.'} Not affiliated with AWS, Supabase, Lovable, Bolt or Replit.</p>
     </div></footer>
   </div>
 }

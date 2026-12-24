@@ -21,7 +21,7 @@ export const TROUBLE = {
   'bad-branch': t('bad-branch', 'address', false, 'That branch name is not supported.', 'Leave the branch out to check the main one, or paste the address again from GitHub.'),
   not_found: t('not_found', 'private', false, 'That repo is private or does not exist. Only public repos work here.', 'Check the spelling, or make the repo public while you check it.'),
   too_large: t('too_large', 'large', false, 'This repo is too large to read here.', 'Put the database files in a smaller public repo, and check that one.'),
-  too_slow: t('too_slow', 'waiting', true, 'This repo took too long to download.', 'Wait a minute, then try again.'),
+  too_slow: t('too_slow', 'waiting', true, 'This repo took too long to download.', 'It may be too large for the 20 seconds we allow. Try again, or put the database files in a smaller public repo and check that one.'),
   github_down: t('github_down', 'broken', true, 'GitHub did not answer.', 'Try again in a few minutes, or use a sample.'),
   unreadable: t('unreadable', 'torn', true, 'GitHub sent something we could not read.', 'Try again in a few minutes, or use a sample.'),
   no_database: t('no_database', 'no-lock', false, 'This Amplify project has no migrations, so it has no database rules to check.', 'If the rules live somewhere else, commit them to the `migrations` folder and try again.'),

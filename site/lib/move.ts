@@ -3,7 +3,7 @@ import type { SqlFile } from '@samelocks/engine/types'
 import { useSyncExternalStore } from 'react'
 import { runChanges } from './engine.ts'
 import type { Auto } from './repo.ts'
-import { repoFor } from './session.ts'
+import { onForget, repoFor } from './session.ts'
 import { Failed, RUN_TROUBLE, TROUBLE, type Trouble } from './trouble.ts'
 
 type TextFile = { path: string; text: string }
@@ -28,6 +28,9 @@ export interface Move {
 const moves = new Map<string, Move>(), stops = new Map<string, AbortController>(), listeners = new Set<() => void>()
 const tell = () => { for (const l of listeners) l() }
 export const FILES = 'files'
+const BY = 'move'
+// The repo was read again somewhere else, so what we found in the old copy no longer counts.
+onForget((address, by) => { if (by !== BY && moves.has(address)) { stops.get(address)?.abort(); stops.delete(address); moves.delete(address); tell() } })
 export const stopMove = (key: string) => stops.get(key)?.abort()
 export const getMove = (key: string) => moves.get(key) ?? null
 export const useMove = (key: string): Move | null => useSyncExternalStore((l) => { listeners.add(l); return () => void listeners.delete(l) }, () => moves.get(key) ?? null, () => null)
@@ -60,7 +63,7 @@ function start(key: string, name: string, load: (signal: AbortSignal, onAuto: (a
 }
 export const checkMoved = (address: string, { fresh = false, again = fresh }: { fresh?: boolean; again?: boolean } = {}) => {
   if (!again && moves.has(address)) return
-  start(address, address.replace(/^github\.com\//, ''), async (signal, onAuto) => { const r = await repoFor(address, { signal, onAuto, fresh }); return { name: r.repo, files: r.moved ?? [] } })
+  start(address, address.replace(/^github\.com\//, ''), async (signal, onAuto) => { const r = await repoFor(address, { signal, onAuto, fresh }, BY); return { name: r.repo, files: r.moved ?? [] } })
 }
 const LIMIT = 20e6
 /** Reads the files a person picked. They stay in this tab. */

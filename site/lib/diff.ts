@@ -47,14 +47,24 @@ function side(lines: string[], blocks: [number, number][], marks: Map<number, Ma
   return out
 }
 
+/** What the engine says of a statement it left alone. */
+const KEPT = 'Works unchanged.'
 /** Every edit to one file, grouped by its reason. */
 export function compareSql(before: string, after: string, findings: Pick<Finding, 'line' | 'why' | 'status'>[]): Hunk[] {
   const a = before.replaceAll('\r\n', '\n').split('\n'), b = after.replaceAll('\r\n', '\n').split('\n'), same = matches(a, b)
   if (!same) return [{ why: 'Too much changed here to show line by line.', before: { text: before, marks: [] }, after: { text: after, marks: [] } }]
   const changed = findings.filter((f) => f.status === 'changed' && f.line > 0).sort((x, y) => x.line - y.line), all = [...findings].sort((x, y) => x.line - y.line)
-  const why = (line: number, now: string) => {
+  const gone = new Set<number>(), REMOVED = '[samelocks] removed'
+  const why = (line: number, last: number, was: string, now: string) => {
     // A finding names the line its statement starts on, so the nearest one above explains the edit.
     const at = all.filter((f) => f.line <= line).at(-1), mine = changed.filter((f) => f.line === at?.line).map((f) => f.why)
+    // What was taken out keeps its own reason, whoever has to act on it. One edit can take out several statements in a row.
+    const inside = all.filter((f) => f.line >= (at?.line ?? line) && f.line <= last)
+    if (now.includes(REMOVED)) for (const f of inside) gone.add(f.line)
+    if (now.includes(REMOVED) || (at && gone.has(at.line)) || (was.trim() && !now.trim())) {
+      const own = inside.filter((f) => f.status !== 'carried'), whys = [...new Set((own.length ? own : inside.filter((f) => f.why !== KEPT)).map((f) => f.why))]
+      return whys.length ? whys.join(' ') : 'This was removed.'
+    }
     if (mine.length) return [...new Set(mine)].join(' ')
     return /\(select auth\.\w+\(\)\)/i.test(now) ? 'The same rule. Postgres now looks up who is signed in once, instead of once for every row.' : 'The same meaning, written the way Amplify needs it.'
   }
@@ -68,7 +78,7 @@ export function compareSql(before: string, after: string, findings: Pick<Finding
         for (let k = i; k < x; k++) left.set(k, whole(a[k]!))
         for (let k = j; k < y; k++) right.set(k, whole(b[k]!))
       }
-      blocks.push({ a: [i, x], b: [j, y], why: why(Math.min(i + 1, a.length), b.slice(j, y).join('\n')) })
+      blocks.push({ a: [i, x], b: [j, y], why: why(Math.min(i + 1, a.length), x, a.slice(i, x).join('\n'), b.slice(j, y).join('\n')) })
     }
     i = x + 1; j = y + 1
   }

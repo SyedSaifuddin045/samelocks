@@ -1,7 +1,7 @@
 /* What answers to a pointer, a press or a scroll. The keys and locks themselves are in keys.css. */
 
 /* Text that changes in place keeps the room of its longest version. */
-.swap { display: grid; }
+.swap { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .swap > p { grid-area: 1 / 1; visibility: hidden; opacity: 0; }
 .swap > .on { visibility: visible; opacity: 1; transition: opacity 200ms var(--ease); }
 

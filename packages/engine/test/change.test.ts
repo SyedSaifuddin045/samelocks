@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { check, testChange, type ChangeReport, type Report } from '../src/index.ts'
+import { touches } from '../src/change.ts'
+import { parseFile } from '../src/sql.ts'
 import { sample } from './helpers.ts'
 
 const apps: Record<string, Report> = {}
@@ -48,6 +50,16 @@ describe.concurrent('test a change', () => {
     ['commit', 'commit; drop policy "Users read own jobs" on public.jobs;'], ['settings', 'set row_security = off;'], ['role changes', 'set role postgres;'], ['broken SQL', 'create table x (;'],
     ['nothing', ' -- hello'], ['a missing table', 'alter table public.ghosts add column a int;'], ['Supabase storage', `insert into storage.buckets (id) values ('a');`], ['the old users table', 'create table public.a (id uuid references auth.users(id));'],
   ])('never passes %s', async (_, sql) => { const r = await change('crewboard', sql); expect(r.outcome).toBe('failed'); expect(r.errors[0]!.message).toBeTruthy(); expect(r.verdicts).toEqual({}) }, 20_000)
+  it('says that a migration changes data only when it does, or that it may when we cannot tell', async () => {
+    expect([await change('crewboard', 'select 1;'), await change('crewboard', 'select id, title from public.jobs where title is null;')].map((r) => [r.outcome, r.notes])).toEqual([['clear', []], ['clear', []]])
+    const says = async (sql: string) => { const r = await change('crewboard', sql); expect([r.outcome, r.errors], sql).toEqual(['review', []]); return r.notes.map((n) => n.what) }
+    expect(await says('select count(*) from public.jobs;')).toEqual(['line 1: may change data'])
+    expect(await says(`with x as (insert into public.clients (user_id, name) select id, 'a' from auth."user" returning id) select id from x;`)).toEqual(['line 1: changes data'])
+  }, 30_000)
+  it.each([
+    ['select 1', null], ['select j.* from public.jobs j', null], ['alter table jobs add x int', null], ['insert into jobs default values', 'yes'], ['select 1 into copied', 'yes'], ['with x as (delete from jobs returning 1) select * from x', 'yes'], ['select (select f()), id from jobs', 'maybe'], ['select id from jobs limit f()', 'maybe'],
+    ['select * from f()', 'maybe'], ['select * from a_view', 'maybe'], ['select j.f from jobs j', 'maybe'], ['select 1 + 1', 'maybe'], ['values (f())', 'maybe'], ['explain analyze select f()', 'maybe'], ['execute saved', 'maybe'],
+  ])('reads whether "%s" changes data', async (sql, says) => expect(touches((await parseFile({ path: 'a.sql', sql }))[0]!, (t) => t === 'jobs')).toBe(says))
   it('does not claim a pass for something it could not test', async () => {
     const r = await change('crewboard', 'create table public.log (note text);')
     expect([r.outcome, r.added[0]!.level]).toEqual(['untested', 'unknown'])

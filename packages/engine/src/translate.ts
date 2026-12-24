@@ -229,6 +229,12 @@ export async function translate(files: SqlFile[], opts: { acceptOwnerPolicies?: 
   return { files: out, findings, userIds, openTables, proposals, callables, signup: signupDone ? 'complete_signup' : null }
 }
 
+/** The start of a statement, never cut inside a word. */
+const cut = (s: string, most = 60) => {
+  if (s.length <= most) return s
+  const start = s.slice(0, most), at = start.lastIndexOf(' ')
+  return `${(at > 0 ? start.slice(0, at) : start).replace(/[\s,(]+$/, '')}…`
+}
 function describe(s: Statement): string {
   const n = s.node
   if (s.kind === 'CreatePolicyStmt') return `policy "${n.policy_name}" on ${relName(n.table)}`
@@ -241,6 +247,10 @@ function describe(s: Statement): string {
   if (s.kind === 'IndexStmt') return `index on ${relName(n.relation)}`
   if (s.kind === 'Unreadable') return `file ${s.file.split('/').pop()}`
   if (s.kind === 'CreateEnumStmt') return `type ${typeName({ names: n.typeName })}`
-  return s.text.replace(/\s+/g, ' ').slice(0, 60)
+  if (s.kind === 'InsertStmt') return `rows added to ${relName(n.relation)}`
+  if (s.kind === 'AlterPublicationStmt') return `change to publication ${n.pubname}`
+  const call = s.kind === 'SelectStmt' && n.targetList?.length === 1 && !n.fromClause ? n.targetList[0].ResTarget?.val?.FuncCall : null
+  if (call) return `call to ${fnName(call.funcname)}`
+  return cut(s.text.replace(/\s+/g, ' '))
 }
 export { lineAt }

@@ -28,13 +28,17 @@ describe.concurrent('three samples, counted by hand', () => {
     expect(r.errors).toEqual({ source: [], target: [] }); expect(r.passed).toBe(true)
     // Needs you: channel, functions.invoke, the function itself, storage, VITE_GIF_KEY. Could not read: from(table).
     expect(code(r)).toEqual({ carried: 4, changed: 7, 'needs-you': 5, 'could-not-read': 1 })
-    expect(lost(r)).toHaveLength(5)
+    expect(lost(r)).toEqual(['extension pg_cron', 'change to publication supabase_realtime', 'rows added to storage.buckets', 'policy "Avatar upload" on storage.objects', 'call to cron.schedule'])
   }, 40_000)
 })
 
 describe('checklist', () => {
   const scan = (text: string, sql = 'create table public.jobs (id int, title text);') => scanCode([{ path: 'src/a.tsx', text }], [{ path: 'm.sql', sql }])
   const IMPORT = `import { supabase } from '@/integrations/supabase/client'\n`
+  it('never cuts a title inside a word', async () => {
+    const sql = `create table public.jobs (id int);\ncomment on table public.jobs is 'Everything that somebody has asked the contractor to do for them';\ncomment on table public.jobs is 'Short';`
+    const what = (await run({ sql: [{ path: '1.sql', sql }], code: [] })).checklist.rows.map((x) => x.what); expect(what).toContain("comment on table public.jobs is 'Everything that somebody…"); expect(what).toContain("comment on table public.jobs is 'Short'")
+  }, 20_000)
   it('always gives every feature one status', async () => {
     const r = await run(sample('chat'))
     expect(r.checklist.found).toBe(Object.values(r.checklist.counts).reduce((a, b) => a + b)); expect(r.checklist.rows.every((x) => x.what && x.why && x.line > 0)).toBe(true)

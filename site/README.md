@@ -30,7 +30,7 @@ Everything on the site works like this except the live check on AWS and shared l
 
 ## Environment variables
 
-All are read on the server only, and none is needed to run the site.
+None is needed to run the site. All are read on the server only, except `SITE_URL` and `FEEDBACK_URL`, which the build writes into the pages.
 
 | Name | For | Secret |
 | --- | --- | --- |
@@ -39,9 +39,19 @@ All are read on the server only, and none is needed to run the site.
 | `PROBE_KEY` | Publishable key of that backend | no |
 | `PROBE_OWNER_EMAIL`, `PROBE_OWNER_PASSWORD` | A test account there that owns the test rows | password: yes |
 | `PROBE_OTHER_EMAIL`, `PROBE_OTHER_PASSWORD` | A second test account there | password: yes |
-| `SITE_URL` | Address of the site, read during the build, for the share image, `/agents` and `/llms.txt` | no |
+| `SITE_URL` | Address of the site, read during the build, for the share image, `/sitemap.xml`, `/agents` and `/llms.txt` | no |
+| `FEEDBACK_URL` | Where people report a problem, read during the build. A page that starts with `https://`, or an email address as `mailto:you@example.com`. Anyone who opens the site can see it. | no |
 
 Use test accounts that exist for this only. The live check needs a deployed Crewboard sample whose tables match `data/probe-plan.json`.
+
+## Links to the repo, and reporting a problem
+
+Two settings decide these, and by default the site shows neither, so no link leads nowhere.
+
+- `REPO_PUBLIC` in `lib/links.ts` says whether people can open the repo on GitHub. Set it to `true` after the repo is made public. Then the site links to the source code and the test records.
+- `FEEDBACK_URL` is where "Report a problem" in the footer and beside errors, and "Report this" beside a wrong translation, lead. Without it they open a new issue on GitHub if the repo is public, and are not shown if it is private. Any other kind of address is ignored, and the build says so.
+
+Nothing about the visitor's app is added to the link: no repo name, SQL or result. Build again after you change either one.
 
 ## Test it
 
@@ -59,6 +69,7 @@ From this folder, on the free plan. The build also makes the files that `/api/ch
 
 ```bash
 export SITE_URL=https://samelocks.amplify.app # used in shared links, pictures and the instructions for AI agents
+export FEEDBACK_URL=mailto:you@example.com # optional, see above
 npx @aws-amplifygen3/adapter-nextjs && node scripts/amplify-routes.mjs
 aws amplifygen3 deploy --prebuilt --env preview --region us-east-1 --cli-connect-timeout 100
 ```
@@ -69,7 +80,7 @@ The second command matters: without it, Amplify answers every link with a whole 
 
 ## Pictures
 
-`app/opengraph-image.png` and `app/apple-icon.png` are photographs of the real parts. To make them again, start `npm run dev -w site`, then run `node scripts/share-image.mts` in this folder.
+`app/opengraph-image.png` and `app/apple-icon.png` are photographs of the real parts. To make them again, start `npm run dev -w site`, then run `node scripts/share-image.mts` in this folder. `app/favicon.ico` is drawn from `app/icon.svg` by `node scripts/favicon.mts`, which needs no server.
 
 ## Licences
 

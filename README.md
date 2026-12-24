@@ -10,7 +10,7 @@ SameLocks translates that backend for Amplify. Then it attacks the original and 
 
 ## Status
 
-The engine and server code work, and the Crewboard sample runs on real AWS as a preview. The website is not built yet.
+**Live: https://samelocks.amplify.app.** No login or AWS account is needed. The site runs on the free Amplify plan, and the Crewboard sample is deployed on real AWS for the live check. No outside developer has tried it yet: see the [guide for testers](docs/TESTING.md).
 
 ## How it works
 
@@ -101,7 +101,7 @@ You can also use `team-roles` or `chat`. Crewboard reports 12 stricter permissio
 - Read apps that are not React with Supabase migrations, or private repos.
 - Click through your pages. It checks access rules and accounts for features by reading code.
 
-The browser databases are a simulation of Supabase and Amplify. They matched Amplify's local backend on all three samples, and a deployed one on Crewboard. Safari and phones are also untested.
+The browser databases are a simulation of Supabase and Amplify. They matched Amplify's local backend on all three samples, and a deployed one on Crewboard. Safari itself and real phones are also untested; its engine, WebKit, and phone-sized windows pass.
 
 ## What is in this repo
 
@@ -110,7 +110,7 @@ The browser databases are a simulation of Supabase and Amplify. They matched Amp
 | [`packages/engine`](packages/engine) | Translation, attack, comparison, code patch and download |
 | [`packages/server`](packages/server) | Reads public repos, saves results and runs the live check |
 | [`samples`](samples) | Three sample apps, written by hand for this project |
-| [`site`](site) | The website's database; its pages are still to come |
+| [`site`](site) | The website, its tests and its database: see its [README](site/README.md) |
 | [`docs`](docs) | [Project brief](docs/BRIEF.md), [plan](docs/MASTER-PLAN.md) and [test evidence](docs/evidence) |
 
 `docs/spec.md` and `docs/superpowers` describe an earlier version of the idea, kept as history.

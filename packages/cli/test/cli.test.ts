@@ -48,7 +48,9 @@ describe.concurrent('the command line', () => {
     expect((await cli(['check', at])).code).toBe(0)
   }, 30_000)
   it('writes a moved app only when it is safe, and never over your files', async () => {
-    const to = join(home, 'moved'), r = await cli(['move', CREW, '--out', to, '--json']); expect(r.json.written).toBe(to); expect(existsSync(join(to, 'amplify.jsonc'))).toBe(true)
+    const to = join(home, 'moved'), r = await cli(['move', CREW, '--out', to, '--json']); expect(r.json.written).toBe(to); expect(existsSync(join(to, 'amplify.jsonc'))).toBe(true); expect(existsSync(join(to, 'GUIDE.md'))).toBe(true)
+    // It is not a whole app, so nothing may say that it is.
+    const again = join(home, 'moved-2'), said = await cli(['move', CREW, '--out', again]); expect(said.out).toContain(`Files to copy over your project are in ${again}.`); expect(said.out).toContain('does not build by itself'); expect((await cli(['help'])).out).not.toContain('writes the moved app')
     expect((await cli(['move', CREW, '--out', to])).err).toContain('not empty')
   }, 30_000)
   it('sends names and results only with --share, and a failure never changes the answer', async () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RepoFiles } from '@samelocks/server'
 import { readAddress } from '@/lib/address'
 import { choose, readRepo, type Auto } from '@/lib/repo'
-import { keepRepo } from '@/lib/session'
+import { keepRepo, wasRead } from '@/lib/session'
 import { NO_OPTIONS, changeUrl, checkUrl, type Source } from '@/lib/source'
 import { Failed, TROUBLE, type Trouble } from '@/lib/trouble'
 import { Button, TextButton } from './Button'
@@ -37,7 +37,7 @@ export function RepoForm({ start = '', first = null, action = 'Check this app', 
     const control = (work.current = new AbortController()), source: Source = { kind: 'repo', address: read.address }
     setText(read.address); setTrouble(null); setBusy(true)
     try {
-      const repo = await readRepo(read.address, { signal: control.signal, onAuto: setAuto, fresh: !!trouble })
+      const repo = await readRepo(read.address, { signal: control.signal, onAuto: setAuto, fresh: !!trouble || wasRead(read.address) })
       keepRepo(read.address, repo)
       if (onRepo) { setBusy(false); return onRepo(source, repo) }
       const route = choose(repo)

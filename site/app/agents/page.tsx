@@ -10,12 +10,11 @@ import { Band, BandHead, Card, LinkRow, LinkRows, Section, SideSection } from '@
 import { Shell } from '@/components/Shell'
 import { TryLock } from '@/components/TryLock'
 import { CLI, PUBLISHED, SITE } from '@/lib/agents'
+import { pageMeta } from '@/lib/meta'
 import { TABLE_ACTS, VERB, type Half } from '@/lib/words'
 
-export const metadata: Metadata = {
-  title: 'For AI agents', description: 'Let your AI agent check who can get into your app before it changes the database. Nothing to install, and no account.',
-  alternates: { types: { 'text/plain': '/llms.txt' } },
-}
+const about = pageMeta('For AI agents', 'Let your AI agent check who can get into your app before it changes the database. Nothing to install, and no account.', '/agents')
+export const metadata: Metadata = { ...about, alternates: { ...about.alternates, types: { 'text/plain': '/llms.txt' } } }
 
 const NOTES: TagNote[] = [
   { value: 'migrations', label: 'Check every migration', says: `Before you apply a database migration, read ${SITE}/llms.txt and check it with SameLocks. Do what “next” says in the answer. Only “clear” means it passed.`, where: <>Put it in <code>AGENTS.md</code>, <code>CLAUDE.md</code> or wherever your agent keeps its rules.</> },

@@ -58,7 +58,7 @@ export function PermissionChart({ model, person, onPerson, onOpen, live = false,
   return <div className={`sheet ${many ? 'many' : ''}`} id="chart">
     {width !== false && <div className="chart-d">{live ? table(false) : <Arrive className="wave">{table(false)}</Arrive>}</div>}
     {width !== true && <div className="chart-p"><PeopleTabs before="person" people={model.people} person={who} onChange={onPerson} label="Whose access to show" counts={(p) => changesFor(model, p)}>{table(true)}</PeopleTabs></div>}
-    {!rows.length && !live && <p className="chart-none soft" role="status">{q ? 'No table has that name.' : 'Nothing changed. Every permission is the same.'}</p>}
+    {!rows.length && !live && <p className="chart-none soft" role="status">{q ? (things.some((t) => t.name.toLowerCase().includes(q)) ? 'Nothing with that name changed. Turn off “Changes only” to see it.' : 'No table has that name.') : 'Nothing changed. Every permission is the same.'}</p>}
     {rows.length > shown.length && <p className="chart-more"><TextButton onClick={() => setAll(true)}>Show {rows.length - shown.length} more</TextButton></p>}
     <Legend sides={sides} />
   </div>
