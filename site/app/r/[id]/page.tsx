@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import type { Receipt } from '@samelocks/server'
@@ -34,5 +35,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const found = await read((await params).id)
   if ('problem' in found && found.problem === 'none') notFound()
-  return <Shell here="A shared result">{'saved' in found ? <SharedResult receipt={found.saved} day={new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(found.saved.created_at))} /> : <Unread off={found.problem === 'unavailable'} />}</Shell>
+  return <Shell here="Shared result" nav={<Link href="/#own">Check your own app</Link>}>{'saved' in found ? <SharedResult receipt={found.saved} day={new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(found.saved.created_at))} /> : <Unread off={found.problem === 'unavailable'} />}</Shell>
 }

@@ -15,7 +15,7 @@ export default function HowWeKnow() {
       <Fact figure="182 of 182">permissions matched Amplify’s own local backend, across all three samples. None was looser.</Fact>
       <Fact figure="114 of 114">matched the local backend for an Amplify project we did not translate. We wrote that project ourselves.</Fact>
       <Fact figure="63 of 63">matched on real AWS, for Crewboard. Team roles and Chat have not been deployed there.</Fact>
-      <Fact figure="About 1 second">for a full check of each sample, in a Chromium browser.</Fact></div></section>
+      <Fact figure="1 to 3 seconds">to open a sample and check it in full, in Chromium on a laptop.</Fact></div></section>
     <section><h2>We ran them on a real Postgres server too</h2><div className="rows"><Fact figure="3,836 of 3,836">permissions matched Postgres 16, across 54 public projects that are not Supabase or Amplify apps. Function calls were not compared.</Fact></div></section>
     <section><h2>We tried moving 41 public repos</h2>
       <div className="repos" aria-hidden="true">{REPOS.flatMap(([look, n]) => Array.from({ length: n }, (_, i) => <i key={look + i} className={look} />))}</div>

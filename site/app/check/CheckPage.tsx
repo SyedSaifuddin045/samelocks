@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect } from 'react'
 import { Boundary } from '@/components/Boundary'
@@ -28,10 +29,11 @@ export function CheckPage() {
   const gone = run?.stage === 'moved'
   useEffect(() => { if (gone && place) router.replace(changeUrl({ source: place.source })) }, [gone])
 
-  if (!place) { const typed = params.get('repo'), read = typed ? readAddress(typed) : null; return <Shell><Own start={typed ?? ''} first={read && 'problem' in read ? TROUBLE[read.problem] : null} /></Shell> }
+  if (!place) { const typed = params.get('repo'), read = typed ? readAddress(typed) : null; return <Shell nav={<Link href="/how-we-know">How we know</Link>}><Own start={typed ?? ''} first={read && 'problem' in read ? TROUBLE[read.problem] : null} /></Shell> }
   const go = (change: Partial<typeof place>) => router.push(checkUrl({ ...place, ...change }), { scroll: false }), again = () => void begin(place.source, place.options, { fresh: true }), other = () => router.push('/#own')
   const repoTrouble = run?.stage === 'trouble' && place.source.kind === 'repo' && !run.files
-  return <Shell here={step === 'today' || step === 'trying' ? 'Who can get in today' : title}><Boundary>
+  const asks = repoTrouble || step === 'ask', how = <Link href="/how-we-know">How we know</Link>
+  return <Shell {...(asks ? { nav: how } : { here: step === 'today' || step === 'trying' ? 'Who can get in today' : title })}><Boundary>
     {!run || step === 'none' ? <div className="blank" />
       : repoTrouble ? <Own start={place.source.kind === 'repo' ? place.source.address : ''} first={run.trouble} />
       : step === 'ask' ? <Own start={place.source.kind === 'repo' ? place.source.address : ''} asking />

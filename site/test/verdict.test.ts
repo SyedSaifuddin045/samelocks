@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import recorded from '../data/recorded.json' with { type: 'json' }
-import { cutsFor, explain, fromGrids, readKey } from '../lib/model.ts'
+import { buildModel, cutsFor, explain, fromGrids, readKey } from '../lib/model.ts'
 import { firstPerson, headline, outcomeOf, summary } from '../lib/verdict.ts'
 import { todaySummary } from '../lib/today.ts'
 import { grids } from './helpers.ts'
@@ -51,5 +51,17 @@ describe('who can get in today', () => {
   it('leads with the open table', () => {
     expect(todaySummary({ ...base, things: [thing('unlocked', { stranger: ['read', 'change'], other: ['read'] })] }).title).toBe('Anyone can change your notes.')
     expect(todaySummary({ ...base, things: [thing('promotable')] }).title).toBe('Anyone who signs up can become an admin.')
+  })
+})
+
+describe('someone can make themselves an admin', () => {
+  const m = buildModel([
+    { key: 'profiles.select.other', thing: 'profiles', act: 'select', person: 'other', before: 'deny', after: 'deny', verdict: 'same', notes: ['', ''] },
+    { key: 'profiles.self-insert.admin', thing: 'profiles', act: 'self-insert', person: 'admin', before: 'deny', after: 'allow', verdict: 'looser', notes: ['', ''] },
+  ])
+  it('is a new cut on the key of an ordinary user, never two blank keys', () => {
+    expect(firstPerson(m)).toBe('other')
+    expect(cutsFor(m, 'other')[0]).toEqual({ thing: 'admin', before: 'deny', after: 'allow', verdict: 'looser' })
+    expect(explain(m, 'other')).toContain('can make themselves an admin')
   })
 })

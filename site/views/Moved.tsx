@@ -39,9 +39,11 @@ function Start({ move, source, lost, onRepo, onFiles }: Props) {
 }
 
 function Item({ t }: { t: Tested }) {
-  const says = describe(t.report, { word: 'migration', deploy: true }), o = t.report.outcome
-  return <li className={`moved ${o === 'opens' || o === 'failed' ? 'bad' : o === 'clear' ? '' : 'mark'}`}><Disclosure level="h2" toggle={false} open={o !== 'clear'} title={<><code className="file">{file(t.path)}</code><strong>{WORD[o]}</strong></>}>
-    <div className="inner"><Findings says={says} foot={o !== 'opens'} />{o === 'opens' && <><CodeBlock label={file(t.path)}>{t.sql.length > 4000 ? `${t.sql.slice(0, 4000)}\n…` : t.sql.trimEnd()}</CodeBlock><p><Rich text={`${says.lead} ${says.foot}`} /></p></>}{o === 'clear' && says.lead && <p>{says.lead}</p>}</div></Disclosure></li>
+  const o = t.report.outcome, full = describe(t.report, { word: 'migration', deploy: true }), one = o === 'opens' && full.rows.length === 1
+  // The label above already says how it ended, so the text does not repeat it.
+  const says = { ...full, rows: full.rows.map((r) => (one ? { ...r, says: `${r.says.replace(/^Looser\. /, '')} ${full.foot}`.trim() } : r)), foot: one || o === 'review' ? '' : full.foot }
+  return <li className={`moved ${o === 'opens' || o === 'failed' ? 'bad' : o === 'clear' ? '' : 'look'}`}><Disclosure level="h2" toggle={false} open={o !== 'clear'} title={<><code className="file">{file(t.path)}</code><strong>{WORD[o]}</strong></>}>
+    <div className="inner"><Findings says={says} foot={o !== 'opens'} short />{o === 'opens' && <><CodeBlock label={file(t.path)}>{t.sql.length > 4000 ? `${t.sql.slice(0, 4000)}\n…` : t.sql.trimEnd()}</CodeBlock><p><Rich text={`${says.lead} ${says.foot}`.trim()} /></p></>}{o === 'clear' && says.lead && <p>{says.lead}</p>}</div></Disclosure></li>
 }
 const headline = (all: Tested[]) => {
   const n = (o: string) => all.filter((t) => t.report.outcome === o).length, say = (k: number, one: string, many: string) => `${cap(count(k))} new ${k === 1 ? `migration ${one}` : `migrations ${many}`}.`

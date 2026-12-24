@@ -47,7 +47,9 @@ export const tally = (m: Model) => {
   for (const p of m.all) if (p.verdict) n[p.verdict]++
   return n
 }
-export const changesFor = (m: Model, person: Person) => m.all.filter((p) => p.person === person && p.verdict && p.verdict !== 'same' && !isWay(p.act)).length
+/** An ordinary user who could not make themselves an admin before, and now can. */
+export const promoted = (m: Model) => m.all.some((p) => isWay(p.act) && p.verdict === 'looser')
+export const changesFor = (m: Model, person: Person) => m.all.filter((p) => p.person === person && p.verdict && p.verdict !== 'same' && !isWay(p.act)).length + (person === 'other' && promoted(m) ? 1 : 0)
 export const isChange = (p: Permission) => p.verdict !== null && p.verdict !== 'same'
 
 export interface Cut { thing: string; before: Half; after: Half; verdict: Verdict | null }
@@ -58,7 +60,9 @@ export function cutsFor(m: Model, person: Person, { max = 6, opens = false, keep
   const sorted = keep ? mine : [...mine].sort((a, b) => (opens ? does(a) - does(b) : worst(a, person) - worst(b, person)) || byKind(a, b))
   // The worst six are kept, with tables first: four cuts each, so their names line up.
   const shown = sorted.slice(0, max)
-  return (keep ? shown : shown.sort(byKind)).flatMap((t) => actsOf(t.kind).flatMap((a) => { const p = t.cells[person]?.[a]; return p ? [{ thing: t.name, before: p.before, after: p.after, verdict: p.verdict }] : [] }))
+  // An ordinary user is the one who tries it, so the cut is on that key.
+  const admin: Cut[] = !keep && person === 'other' && promoted(m) ? [{ thing: 'admin', before: 'deny', after: 'allow', verdict: 'looser' }] : []
+  return [...admin, ...(keep ? shown : shown.sort(byKind)).flatMap((t) => actsOf(t.kind).flatMap((a) => { const p = t.cells[person]?.[a]; return p ? [{ thing: t.name, before: p.before, after: p.after, verdict: p.verdict }] : [] }))]
 }
 
 const SAID: Act[] = [...TABLE_ACTS, 'view', 'call'], place = (a: Act) => SAID.indexOf(a)
@@ -76,6 +80,7 @@ export function explain(m: Model, person: Person): string {
   const mine = mineOf(m, person), who = ONE[person]
   const gained = mine.filter((p) => p.verdict === 'looser'), lost = mine.filter((p) => p.verdict === 'stricter' && p.before === 'allow' && p.after !== 'allow'), un = mine.filter((p) => p.verdict === 'untested').length
   const more = gained.filter((p) => p.before === 'allow'), fresh = gained.filter((p) => p.before !== 'allow'), short = (all: Permission[]) => (group(all).length > 3 ? `reach ${count(all.length)} more places` : phrase(all))
+  if (person === 'other' && promoted(m) && !fresh.length) return 'The outlined cut is new. On Amplify, an ordinary user can make themselves an admin. In the original they could not.'
   if (fresh.length) return `The outlined ${fresh.length === 1 ? 'cut is' : 'cuts are'} new. On Amplify, ${who} can ${short(fresh)}. In the original they could not.`
   if (more.length) return `The outlined cut lets in more than before: ${who} gets more rows from ${more[0]!.thing} on Amplify than in the original.`
   if (un) return `Hatched places were not tested for ${who}, so we cannot say if they opened. There ${un === 1 ? 'is one' : `are ${un}`}.`

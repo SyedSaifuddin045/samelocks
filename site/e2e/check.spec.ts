@@ -41,6 +41,7 @@ test.describe('each kind of repo', () => {
 test.describe('not a pass', () => {
   test('looser: no download anywhere, and the rules side by side', async ({ page }) => {
     await serve(page, REPOS.looser); await page.goto('/check?repo=someone/their-app'); await page.getByRole('button', { name: 'See every detail' }).click()
+    await expect(page.locator('.band')).toContainText('an ordinary user can make themselves an admin'); await expect(page.locator('.band').getByRole('tab', { name: /Another user/ })).toHaveAttribute('aria-selected', 'true')
     await expect(h1(page)).toHaveText('Someone can now make themselves an admin.'); await expect(page.locator('.band.stopped')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Do not use this translation' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Take it' })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'What changed in the SQL' })).toHaveCount(0); await never(page)
     await expect(page.getByRole('link', { name: 'Report this' })).toHaveAttribute('href', /^https:\/\/github\.com\/.*issues\/new/)

@@ -1,6 +1,6 @@
 import type { FullReport } from '@samelocks/engine'
 import type { Person } from '@samelocks/engine/types'
-import { changesFor, isWay, tally, type Model, type Permission } from './model.ts'
+import { changesFor, isWay, promoted, tally, type Model, type Permission } from './model.ts'
 import { DOES, WHO, cap, count, list, names, some } from './words.ts'
 
 export type Outcome = 'passed' | 'looser' | 'incomplete'
@@ -65,5 +65,5 @@ export function reason(p: Permission): string {
 /** Whose key to show first: whoever gained something, then whoever has a change. */
 export function firstPerson(m: Model): Person {
   const looser = m.all.find((p) => p.verdict === 'looser' && !isWay(p.act))
-  return looser?.person ?? m.people.find((p) => changesFor(m, p)) ?? (m.people.includes('admin') ? 'admin' : m.people.find((p) => m.all.some((x) => x.person === p && x.before === 'allow'))) ?? m.people[0] ?? 'stranger'
+  return looser?.person ?? (promoted(m) ? 'other' : undefined) ?? m.people.find((p) => changesFor(m, p)) ?? (m.people.includes('admin') ? 'admin' : m.people.find((p) => m.all.some((x) => x.person === p && x.before === 'allow'))) ?? m.people[0] ?? 'stranger'
 }
