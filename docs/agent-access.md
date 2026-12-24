@@ -45,6 +45,8 @@ There is no login. It would slow agents down, the competition needs an app that 
 
 Nothing in `site/` was changed, apart from one new file in `site/migrations/`.
 
+**When the branches meet:** `package.json`, `package-lock.json` and `packages/engine/package.json` conflict, because both sides added lines in the same place. Keep both sides, then run `npm install` to rebuild the lock file.
+
 1. **Add the route** `site/app/api/check/route.ts`:
 
    ```ts
@@ -67,7 +69,7 @@ Nothing in `site/` was changed, apart from one new file in `site/migrations/`.
 
 3. **Use the budget for repos too.** In `site/app/api/repo/route.ts`, replace `repoRoute` with `repoRouteWithin(serverRpc())`. It adds one error, `daily_limit` (429).
 
-4. **Show the new results on `/r/[id]`.** `GET /api/receipt` can now return a `CheckReceipt`, marked `version: 2`. The old shape is unchanged.
+4. **Show the new results on `/r/[id]`.** `GET /api/receipt` can now return a `CheckReceipt`, marked `version: 2`. The old shape is unchanged. A move of a project on someone's computer comes back as a `LocalMove`: the old shape, but with no repo to open again.
 
    | Field | Use |
    |---|---|

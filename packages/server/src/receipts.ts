@@ -10,11 +10,13 @@ import type { Rpc } from './store.ts'
  * did not prove it. Every page showing one must say so and offer to run it again.
  * `ranBy: server` means our own server ran the check. Nobody can ask for that word.
  */
-export type AnyReceipt = Receipt | CheckReceipt
+export type AnyReceipt = Receipt | LocalMove | CheckReceipt
 /** `local` is a project on someone's computer, or files sent to us. Its name is only what they called it. */
 export interface Source { kind: 'sample' | 'repo' | 'local'; name: string; commit: string | null }
 /** Before and after a move. For each permission: the original, then Amplify, then the verdict. */
-export interface Receipt extends SharedMove { source: Source }
+export interface Receipt extends SharedMove { source: Source & { kind: 'sample' | 'repo' } }
+/** The same, for a project on someone's computer. There is no repo to open again. */
+export interface LocalMove extends SharedMove { source: Source & { kind: 'local' } }
 /** Who can get in today, or what a new migration changes. Told apart by `version: 2`. */
 export interface CheckReceipt extends SharedCheck { source: Source }
 export type SavedReceipt = AnyReceipt & { ranBy: 'visitor' | 'server'; created_at: string }
@@ -73,7 +75,7 @@ export function readReceipt(x: unknown): AnyReceipt {
   const pick = Object.fromEntries((['carried', 'changed', 'needs-you', 'could-not-read'] as const).map((k) => { const n = counts[k]; if (!Number.isInteger(n) || n < 0 || n > 1e5) throw fail(); return [k, n] })) as SharedMove['checklist']
   // The pass is worked out here, never taken from the visitor.
   const values = cells.map(([, v]) => (v as SharedMove['cells'][string])[2]), passed = x.passed === true && !values.includes('looser') && !values.includes('untested')
-  return { source, cells: Object.fromEntries(cells) as SharedMove['cells'], checklist: pick, passed }
+  return { source, cells: Object.fromEntries(cells) as SharedMove['cells'], checklist: pick, passed } as Receipt | LocalMove
 }
 
 /** Checks a result, saves it and returns the end of its link. */
