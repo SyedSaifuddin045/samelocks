@@ -10,6 +10,7 @@
   .band .btn:hover { background: var(--sheet); border-color: var(--sheet); color: var(--ink); }
 }
 .btn:disabled, .btn:disabled:hover { background: transparent; border: 2px dashed var(--slate); color: var(--slate); cursor: not-allowed; transform: none; }
+.band .btn:disabled, .band .btn:disabled:hover { border-color: var(--ring); color: var(--sheet); }
 .btn[aria-disabled="true"] { cursor: progress; }
 .btn.file { position: relative; }
 .btn.file:focus-within { outline: 3px solid var(--violet); outline-offset: 3px; }
