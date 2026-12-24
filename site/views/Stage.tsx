@@ -1,3 +1,4 @@
+import type { CSSProperties, Ref } from 'react'
 import type { Person } from '@samelocks/engine/types'
 import { Lock } from '@/components/Lock'
 import { Name } from '@/components/Rich'
@@ -6,10 +7,10 @@ import type { Run } from '@/lib/session'
 import { DOES, ONE, VERB, WHO, cap, some } from '@/lib/words'
 
 const STEPS: [Phase, string][] = [['reading', 'Read your app'], ['translated', 'Make two copies'], ['original', 'Try the original'], ['amplify', 'Try the Amplify copy'], ['done', 'Compare']]
-/** Where the check is now. The order is the real order of the work. */
-export function Steps({ phase }: { phase: Phase }) {
+/** Where the check is now. The order is the real order of the work, and each line fills as its step goes on. */
+export function Steps({ phase, ref }: { phase: Phase; ref: Ref<HTMLOListElement> }) {
   const at = STEPS.findIndex(([p]) => p === phase)
-  return <ol className="steps">{STEPS.map(([p, says], i) => <li key={p} className={i < at || phase === 'done' ? 'past' : i === at ? 'now' : ''} {...(i === at && { 'aria-current': 'step' as const })}><span className="step-pin" aria-hidden="true" />{says}</li>)}</ol>
+  return <ol className="steps" ref={ref}>{STEPS.map(([p, says], i) => <li key={p} className={i < at || phase === 'done' ? 'past' : i === at ? 'now' : ''} {...(i === at && { 'aria-current': 'step' as const })}><span className="step-fill" aria-hidden="true" style={{ '--fill': `var(--at-${p}, 0)` } as CSSProperties} />{says}</li>)}</ol>
 }
 
 const WANT: Partial<Record<Person, string>> = { stranger: 'Has not signed in', other: 'Signed in, but these rows are someone else’s', owner: 'Signed in, and these are their own rows', admin: 'Has the powerful role' }

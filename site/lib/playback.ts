@@ -36,7 +36,14 @@ export class Player {
     const side = this.phase === 'amplify' ? 'amplify' : 'original', { each, rest } = SLOW[side]
     return now.look?.(side, Math.floor(n)) ? SLOW.look : n < SLOW.single ? each : Math.min(each, rest / Math.max(1, have - SLOW.single))
   }
-  #to(phase: Phase) { this.phase = phase; this.#held = 0 }
+  #far = 0
+  /** How far the current step is, from 0 to 1. A step that tries locks counts them, and keeps the last part for the pause after them. It never goes back. */
+  progress(now: Seen): number {
+    const part = (ms: number) => Math.min(1, this.#held / ms), tried = (n: number, all: number, ended: boolean) => (all ? Math.min(1, n / all) * 0.9 : 0) + (ended && n >= all ? part(SLOW.rest) * 0.1 : 0)
+    const far = this.phase === 'reading' ? (now.translated ? part(SLOW.reading) : 0) : this.phase === 'translated' ? part(SLOW.translated) : this.phase === 'original' ? (now.sourceDone ? tried(this.left, now.source, true) : 0) : this.phase === 'amplify' ? tried(this.right, Math.max(now.source, now.target), now.done) : 1
+    return (this.#far = Math.max(this.#far, far))
+  }
+  #to(phase: Phase) { this.phase = phase; this.#held = 0; this.#far = 0 }
 }
 
 const waiting = (thing: string, act: Act, person: Permission['person']): Permission => ({ key: `${thing}.${act}.${person}`, thing, act, person, before: 'pending', after: 'pending', verdict: null, notes: ['', ''] })

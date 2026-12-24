@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Film, Player, type Phase, worthALook } from './playback.ts'
 import type { Model } from './model.ts'
 import { markPlayed, type Run } from './session.ts'
 
 export interface Shown { phase: Phase; left: number; right: number; model: Model }
-/** Plays the results of a running check. With `still`, it goes straight to what has arrived. With `slow`, it goes step by step. */
-export function usePlayback(run: Run, still: boolean, slow = false): Shown {
+/** Plays the results of a running check. With `still`, it goes straight to what has arrived. With `slow`, it goes step by step, and `line` is told on every frame how far each step is. */
+export function usePlayback(run: Run, still: boolean, slow = false, line?: RefObject<HTMLElement | null>): Shown {
   const live = useRef(run), player = useRef<Player>(null), film = useRef<Film>(null)
   live.current = run
   const shot = (): Shown => {
@@ -26,12 +26,14 @@ export function usePlayback(run: Run, still: boolean, slow = false): Shown {
       let moved = player.current!.step(Math.min(now - last, 100), seen(), rush())
       if (rush()) for (let i = 0; i < 5 && player.current!.step(0, seen(), true); i++) moved = true
       last = now
+      // Written straight to the page: drawing everything again on every frame would be wasteful. Each step has its own value, so a finished line never drops back.
+      if (slow) line?.current?.style.setProperty(`--at-${player.current!.phase}`, player.current!.progress(seen()).toFixed(4))
       if (moved) setShown(shot())
       if (player.current!.phase === 'done') return markPlayed(r.key)
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [run.key, still, slow])
+  }, [run.key, still, slow, line])
   return shown
 }

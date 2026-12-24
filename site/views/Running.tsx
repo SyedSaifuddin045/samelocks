@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Person } from '@samelocks/engine/types'
 import { Actions, Button } from '@/components/Button'
 import { Countdown } from '@/components/Countdown'
@@ -33,7 +33,7 @@ function words(run: Run, { phase, left, right, model }: Shown): [title: string, 
 }
 /** The check as it happens. Every cut in the keys is a result that has already arrived. */
 export function Running({ run, onResult, onSlow, asked, slow = false }: { /** Plays the check again, step by step. */ onSlow: () => void; slow?: boolean; run: Run; onResult: () => void; /** The person already wants the result. */ asked: boolean }) {
-  const still = useStill(), shown = usePlayback(run, still, slow), [person, setPerson] = useState<Person>('stranger'), done = shown.phase === 'done', [title, line] = words(run, shown)
+  const still = useStill(), bar = useRef<HTMLOListElement>(null), shown = usePlayback(run, still, slow, bar), [person, setPerson] = useState<Person>('stranger'), done = shown.phase === 'done', [title, line] = words(run, shown)
   const looser = done && shown.model.all.some((p) => p.verdict === 'looser')
   // It is the stranger's key, unless someone else is the one who now gets in.
   const holder: Person = looser ? firstPerson(shown.model) : 'stranger'
@@ -43,7 +43,7 @@ export function Running({ run, onResult, onSlow, asked, slow = false }: { /** Pl
   const now = slow && (shown.phase === 'original' ? nowTrying(run.cells.source, shown.left) : shown.phase === 'amplify' ? nowTrying(run.cells.target, shown.right, run.cells.source) : null)
   return <div className={slow ? 'slow' : ''}>
     <Band stopped={looser} labelledBy="say">
-      {slow && <Steps phase={shown.phase} />}
+      {slow && <Steps phase={shown.phase} ref={bar} />}
       <BandHead kind="top-line" title={title}><p className="tick"><Rich text={line} /></p></BandHead>
       <p className="sr" role="status">{said}</p>
       {slow && !done && <div className="stage"><Stage run={run} phase={loading(run) ? 'reading' : shown.phase} now={now || null} /></div>}
