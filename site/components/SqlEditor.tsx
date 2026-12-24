@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 
 /** A box for SQL. It is a plain text box until the editor has loaded, and stays one if that fails. */
 export function SqlEditor({ label, value, onChange, hint }: { label: string; value: string; onChange: (sql: string) => void; hint?: ReactNode }) {
@@ -12,7 +13,8 @@ export function SqlEditor({ label, value, onChange, hint }: { label: string; val
       if (gone || !place.current) return
       const had = document.activeElement === plain.current, at = plain.current?.selectionStart ?? 0
       view.current = openEditor(place.current, { label: `${id}l`, hint: `${id}h`, value: text.current, onChange: (v) => { text.current = v; change.current(v) }, ...(had && { focusAt: at }) })
-      setReady(true)
+      // At once, so that the two boxes are never on the page together.
+      flushSync(() => setReady(true))
     }).catch(() => {})
     return () => { gone = true; view.current?.destroy(); view.current = null }
   }, [])
