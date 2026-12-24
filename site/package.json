@@ -5,13 +5,14 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "pack": "node scripts/pack.mjs",
+    "dev": "npm run pack && next dev",
+    "build": "npm run pack && next build",
     "start": "next start",
     "samples": "node scripts/record.mts",
     "test": "vitest run",
-    "typecheck": "next typegen && tsc --noEmit",
-    "e2e": "next build && playwright test"
+    "typecheck": "npm run pack && next typegen && tsc --noEmit",
+    "e2e": "npm run build && playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

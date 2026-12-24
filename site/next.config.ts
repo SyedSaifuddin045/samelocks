@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { NextConfig } from 'next'
 
@@ -23,14 +23,12 @@ const csp = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-/** How much a check has to load, so that the page can say how far it is. Empty if a file is not where we expect it. */
-function engineBytes(): string {
-  try { return String(['libpg-query/wasm/libpg-query.wasm', '@electric-sql/pglite/dist/pglite.wasm', '@electric-sql/pglite/dist/pglite.data'].reduce((n, f) => n + statSync(path.join(import.meta.dirname, '../node_modules', f)).size, 0)) }
-  catch { return '' }
-}
+/** Written by scripts/pack.mjs, which the build runs first. */
+const sizes = JSON.parse(readFileSync(path.join(import.meta.dirname, 'generated/sizes.json'), 'utf8')) as Record<'libpg-query' | 'pglite-program' | 'pglite-data', { packed: number; full: number }>
 
 const config: NextConfig = {
-  env: { ENGINE_BYTES: engineBytes() },
+  // How much a check has to load, and how large each file is once unpacked.
+  env: { ENGINE_BYTES: String(Object.values(sizes).reduce((n, f) => n + f.packed, 0)), ENGINE_FULL: [sizes['libpg-query'], sizes['pglite-program'], sizes['pglite-data']].map((f) => f.full).join() },
   // The engine and the server are TypeScript source in this repo.
   transpilePackages: ['@samelocks/engine', '@samelocks/server'],
   turbopack: { root: path.join(import.meta.dirname, '..') },

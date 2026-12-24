@@ -7,3 +7,4 @@ amplify.local.json
 .env*
 *.log
 .DS_Store
+site/generated/

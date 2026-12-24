@@ -34,6 +34,6 @@ for (const width of [390, 1440]) test(`nothing jumps while a check runs, at ${wi
 })
 test('nothing heavy is loaded before a check starts, and nothing comes from elsewhere', async ({ page }) => {
   const got: { url: string; size: number }[] = []; page.on('response', async (r) => got.push({ url: r.url(), size: Number(r.headers()['content-length'] ?? 0) })); await page.goto('/'); await page.waitForLoadState('networkidle')
-  expect(got.filter((r) => /\.wasm|\.data|pglite/i.test(r.url))).toEqual([]); expect(got.filter((r) => !r.url.startsWith('http://localhost:4311'))).toEqual([])
+  expect(got.filter((r) => /\.wasm|\.data|\.bin|pglite/i.test(r.url))).toEqual([]); expect(got.filter((r) => !r.url.startsWith('http://localhost:4311'))).toEqual([])
   const res = await page.request.get('/'); expect(res.headers()['content-security-policy']).toContain("default-src 'self'"); expect(res.headers()['x-frame-options']).toBe('DENY'); expect((await page.request.get('/parts')).status()).toBe(404)
 })

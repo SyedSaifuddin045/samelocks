@@ -90,11 +90,11 @@ test.describe('what the page puts right by itself', () => {
     await expect(page.getByText(/You are offline\. We will read the repo as soon as you are back/)).toBeVisible(); await context.setOffline(false); await expect(page).toHaveURL(/view=today/)
   })
   test('a file of the check is missing once: loaded again', async ({ page }) => {
-    let n = 0; await page.context().route('**/*.wasm', (r) => (++n === 1 ? r.abort() : r.continue()))
+    let n = 0; await page.context().route('**/*.bin', (r) => (++n === 1 ? r.abort() : r.continue()))
     await page.goto('/check?sample=crewboard'); await expect(page.getByText(/Loading it again by ourselves/)).toBeVisible(); await page.getByRole('button', { name: 'See every detail' }).click(); await expect(h1(page)).toHaveText(MATCH)
   })
   test('the files never arrive: the recorded result, with its date', async ({ page }) => {
-    await page.context().route('**/*.wasm', (r) => r.abort()); await page.goto('/check?sample=chat')
+    await page.context().route('**/*.bin', (r) => r.abort()); await page.goto('/check?sample=chat')
     await expect(h1(page)).toHaveText('The check could not start in this browser.'); await expect(page.locator('.band')).toContainText(/Recorded on \d+ \w+ \d{4}/); await never(page)
     await page.getByRole('button', { name: 'See the recorded result' }).click(); await expect(page.locator('.band')).toContainText(/Recorded on/); await expect(page.getByRole('button', { name: 'Share this result' })).toHaveCount(0)
   })

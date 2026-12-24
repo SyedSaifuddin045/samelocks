@@ -2,7 +2,7 @@ import type { ChangeInput, ChangeReport, ChangesInput, FullReport, PostgresOptio
 import type { ChangesProgress, ProjectProgress } from '@samelocks/engine/client'
 import type { SqlFile } from '@samelocks/engine/types'
 import { backOnline, isOnline, sleepFor, type Auto } from './repo.ts'
-import { readyWorker, type Load } from './loading.ts'
+import { canRun, readyWorker, type Load } from './loading.ts'
 import { orReload } from './reload.ts'
 import { Failed, RUN_TROUBLE } from './trouble.ts'
 
@@ -23,11 +23,11 @@ export async function inWorker<R>(go: (client: Client, worker: Worker, watch: (p
   for (;;) {
     let ready = false, missing = false, began = Date.now()
     try {
-      if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') throw new Failed(RUN_TROUBLE['no-start'])
+      if (!canRun()) throw new Failed(RUN_TROUBLE['no-start'])
       const client = await import('@samelocks/engine/client')
       if (signal?.aborted) throw new Failed(RUN_TROUBLE.stopped)
       onStart?.()
-      const worker = await readyWorker({ ...(signal && { signal }), ...(onLoad && { onLoad }), ...(make && { make }) })
+      const worker = await readyWorker({ ...(signal && { signal }), ...(onLoad && { onLoad }), ...(make && { make }), again: loads > 0 })
       ready = true
       began = Date.now()
       // Extensions are loaded later. A missing one ends this worker at once.

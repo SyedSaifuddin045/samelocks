@@ -13,7 +13,7 @@ npm run build -w site
 npm start -w site
 ```
 
-Everything on the site works like this except the live check on AWS and shared links, which say that they are not set up. Build with Turbopack, the default. `--webpack` breaks the SQL parser.
+Everything on the site works like this except the live check on AWS and shared links, which say that they are not set up. Always build with the `build` script, not `next build` alone, because it packs the database files first. Build with Turbopack, the default. `--webpack` breaks the SQL parser.
 
 ## Where things are
 
@@ -25,6 +25,7 @@ Everything on the site works like this except the live check on AWS and shared l
 | `styles/` | `tokens.css` holds every colour, size and speed. The other files use only those. |
 | `lib/` | Logic without markup: addresses, verdicts, errors and their recovery, the worker |
 | `data/` | Recorded sample results, made by `npm run samples -w site` with the real engine |
+| `generated/` | Compressed copies of the database files, made by `scripts/pack.mjs` before each build and never committed. A first check loads about 4.6 MB of them. |
 | `migrations/` | The site's own two tables: saved results and live-check history |
 
 ## Environment variables
