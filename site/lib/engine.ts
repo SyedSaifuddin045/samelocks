@@ -2,6 +2,7 @@ import type { ChangeInput, ChangeReport, ChangesInput, FullReport, PostgresOptio
 import type { ChangesProgress, ProjectProgress } from '@samelocks/engine/client'
 import type { SqlFile } from '@samelocks/engine/types'
 import { backOnline, isOnline, sleepFor, type Auto } from './repo.ts'
+import { orReload } from './reload.ts'
 import { Failed, RUN_TROUBLE } from './trouble.ts'
 
 /** One check may take this long, whatever it is doing. */
@@ -28,7 +29,14 @@ export async function inWorker<R>(go: (client: Client, worker: Worker, watch: (p
       const client = await import('@samelocks/engine/client')
       if (signal?.aborted) throw new Failed(RUN_TROUBLE.stopped)
       onStart?.()
-      return await go(client, make(), (p) => { if (p.stage === 'ready') ready = true; else if (p.stage === 'file-missing') missing = true })
+      const worker = make()
+      // Without its file the parser waits for ever, so a missing file ends this worker at once.
+      return await new Promise<R>((resolve, reject) => {
+        go(client, worker, (p) => {
+          if (p.stage === 'ready') ready = true
+          else if (p.stage === 'file-missing') { missing = true; worker.terminate?.(); reject(new Error('A file did not arrive.')) }
+        }).then(resolve, reject)
+      })
     } catch (e) {
       if (signal?.aborted) throw new Failed(RUN_TROUBLE.stopped)
       if (e instanceof Failed) throw e
@@ -42,7 +50,7 @@ export async function inWorker<R>(go: (client: Client, worker: Worker, watch: (p
           say('You are offline. The check will start as soon as you are back.')
           await backOnline(signal)
         } else {
-          if (loads++) throw new Failed(RUN_TROUBLE['no-start'])
+          if (loads++) throw (await orReload(e)) ?? new Failed(RUN_TROUBLE['no-start'])
           say('Part of the check did not load. Loading it again by ourselves.')
           await wait(1200, signal)
         }

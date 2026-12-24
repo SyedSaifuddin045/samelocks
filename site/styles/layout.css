@@ -139,3 +139,4 @@
 /* Holds the place of a page for the moment before the browser takes over. */
 .blank { background: var(--enamel); min-height: 560px; }
 .blank-page { min-height: 560px; }
+.blank noscript { color: var(--sheet); }

@@ -4,6 +4,7 @@ import type { RepoFiles } from '@samelocks/server'
 import { useEffect, useSyncExternalStore } from 'react'
 import { runCheck, runPostgres, runProject, type Watch } from './engine.ts'
 import { choose, readRepo, type Auto, type Route, type Tools } from './repo.ts'
+import { orReload } from './reload.ts'
 import { loadSample, type Sample } from './samples.ts'
 import { keyOf, type Options, type Source } from './source.ts'
 import { Failed, RUN_TROUBLE, TROUBLE, type Trouble } from './trouble.ts'
@@ -76,7 +77,7 @@ async function work(key: string, source: Source, options: Options, fresh: boolea
   const watch: Watch = { signal, onAuto: (auto) => put({ auto }), onStart: () => put({ auto: null, cells: { source: [], target: [] } }) }
   try {
     let files: Sample, route: Route | null = 'supabase', repo: RepoFiles | null = null
-    if (source.kind === 'sample') files = await loadSample(source.name).catch(() => { throw new Failed(RUN_TROUBLE['no-start']) })
+    if (source.kind === 'sample') files = await loadSample(source.name).catch(async (e: unknown) => { await orReload(e); throw new Failed(RUN_TROUBLE['no-start']) })
     else {
       repo = await repoFor(source.address, { signal, fresh, onAuto: (auto) => put({ auto }) })
       files = { sql: repo.sql, code: repo.code }

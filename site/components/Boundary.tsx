@@ -1,20 +1,9 @@
 'use client'
 import { Component, type ReactNode } from 'react'
+import { isOld, reloadOnce } from '@/lib/reload'
 import { Button } from './Button'
 import { ErrorPanel } from './ErrorPanel'
 
-export const isOld = (e: unknown) => e instanceof Error && /ChunkLoadError|Loading chunk|Failed to load chunk|dynamically imported module|Importing a module script failed/i.test(`${e.name} ${e.message}`)
-const KEY = 'samelocks-reloaded'
-/** A page from an older version asks for files that are gone. Loads the page again, but only once in five minutes. */
-export function reloadOnce(e: unknown): boolean {
-  if (!isOld(e)) return false
-  try {
-    if (Date.now() - Number(sessionStorage.getItem(KEY) ?? 0) < 300_000) return false
-    sessionStorage.setItem(KEY, String(Date.now()))
-  } catch { return false }
-  location.reload()
-  return true
-}
 export const Broken = ({ onAgain, old }: { onAgain: () => void; old: boolean }) => old
   ? <ErrorPanel trouble={{ what: 'This page is from an older version of the site.', fix: 'Reload it to carry on. Your check starts again by itself.', drawing: 'torn' }}><Button onClick={() => location.reload()}>Reload</Button></ErrorPanel>
   : <ErrorPanel trouble={{ what: 'This part of the page broke.', fix: 'The rest still works. Nothing here counts as a pass.', drawing: 'broken' }}><Button onClick={onAgain}>Try again</Button></ErrorPanel>
