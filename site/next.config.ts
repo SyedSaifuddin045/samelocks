@@ -28,7 +28,8 @@ const sizes = JSON.parse(readFileSync(path.join(import.meta.dirname, 'generated/
 
 const config: NextConfig = {
   // How much a check has to load, and how large each file is once unpacked.
-  env: { ENGINE_BYTES: String(Object.values(sizes).reduce((n, f) => n + f.packed, 0)), ENGINE_FULL: [sizes['libpg-query'], sizes['pglite-program'], sizes['pglite-data']].map((f) => f.full).join() },
+  // The site's address is written in during the build too, because the server that answers links does not know it.
+  env: { SITE_URL: process.env.SITE_URL ?? 'http://localhost:3000', ENGINE_BYTES: String(Object.values(sizes).reduce((n, f) => n + f.packed, 0)), ENGINE_FULL: [sizes['libpg-query'], sizes['pglite-program'], sizes['pglite-data']].map((f) => f.full).join() },
   // The engine and the server are TypeScript source in this repo.
   transpilePackages: ['@samelocks/engine', '@samelocks/server'],
   turbopack: { root: path.join(import.meta.dirname, '..') },

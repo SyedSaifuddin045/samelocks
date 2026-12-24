@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import recorded from '../data/agent.json' with { type: 'json' }
 import { ask, files } from './agents'
@@ -19,6 +20,11 @@ test.describe('the page for agents', () => {
     await page.goto('/agents'); await expect(page.locator('link[rel=alternate][type="text/plain"]')).toHaveAttribute('href', /\/llms\.txt$/)
     for (const [at, type] of [['/llms.txt', 'text/plain'], ['/agents/skill.md', 'text/markdown']] as const) { const r = await request.get(at), text = await r.text(); expect(r.status()).toBe(200); expect(r.headers()['content-type']).toContain(type); expect(text).toContain('not_checked'); expect(text).not.toMatch(/https:\/\/SITE|published|npx|Exit code/) }
     await expect(page.locator('main')).not.toContainText('npx'); expect(await (await request.get('/api/check')).text()).not.toContain('npx')
+  })
+  test('the site’s address is fixed when it is built, not when it is asked', async () => {
+    // On AWS, a page reached by a link is made by a server that has no SITE_URL. This looks for code that would ask for it there.
+    const files = readdirSync('.next/server', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.js') && !f.endsWith('.map')); expect(files.length).toBeGreaterThan(20)
+    expect(files.filter((f) => readFileSync(`.next/server/${f}`, 'utf8').includes('process.env.SITE_URL'))).toEqual([])
   })
   test('it can be reached from the first page, the footer and a change', async ({ page }) => {
     await page.goto('/'); await page.getByRole('link', { name: 'Set up your agent' }).click(); await expect(page).toHaveURL('/agents'); await expect(page.locator(h1)).toHaveText('Let your AI agent try the locks first.')
