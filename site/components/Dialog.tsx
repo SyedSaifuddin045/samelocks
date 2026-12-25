@@ -3,7 +3,7 @@ import * as Radix from '@radix-ui/react-dialog'
 import { AnimatePresence, m } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
 import { useWide } from '@/lib/hooks'
-import { TextButton } from './Button'
+import { SmallButton } from './Button'
 
 /** A panel from the side, or one in the middle that grows from the button that opened it. */
 export function Dialog({ open, onClose, title, look = 'modal', children, returnTo }: { open: boolean; onClose: () => void; title: ReactNode; look?: 'modal' | 'drawer'; children: ReactNode; /** Where focus goes afterwards. */ returnTo?: () => HTMLElement | null }) {
@@ -23,7 +23,7 @@ export function Dialog({ open, onClose, title, look = 'modal', children, returnT
         <Radix.Overlay forceMount asChild><m.div className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} /></Radix.Overlay>
         <Radix.Content forceMount asChild aria-describedby={undefined} onCloseAutoFocus={(e) => { e.preventDefault(); const to = returnTo?.() ?? from.current; from.current = null; if (to?.isConnected) to.focus() }}>
           <m.div className={`dialog ${look}`} style={look === 'modal' ? { transformOrigin: origin.current } : {}} initial={hidden} animate={{ opacity: 1, scale: 1, x: 0, y: 0 }} exit={hidden} transition={{ duration: 0.2, ease: [0.3, 0, 0.1, 1] }}>
-            <div className="dlg-top"><Radix.Title>{title}</Radix.Title><Radix.Close asChild><TextButton>Close</TextButton></Radix.Close></div>
+            <div className="dlg-top"><Radix.Title>{title}</Radix.Title><Radix.Close asChild><SmallButton>Close</SmallButton></Radix.Close></div>
             {children}
           </m.div>
         </Radix.Content>

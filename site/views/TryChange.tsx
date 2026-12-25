@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeInput } from '@samelocks/engine'
-import { Actions, Button, TextButton } from '@/components/Button'
+import { Actions, Button, SmallButton } from '@/components/Button'
 import { Countdown } from '@/components/Countdown'
 import { ErrorPanel } from '@/components/ErrorPanel'
 import { Card } from '@/components/Section'
@@ -56,7 +56,7 @@ export function TryChange({ id, title, kind, base, blocked, onRetry, auto, examp
     <div><h1 tabIndex={-1}>Try a change</h1><p>Paste a new change to {title}’s database (a migration). We try to get in without it, then with it, and tell you if anyone new does.</p>
       <div className="push"><SqlEditor label="Your database change" value={sql} onChange={edit} hint={kind === 'amplify' ? 'It must be written for Amplify, where user IDs are text. Nothing is saved, and your deployed app is not touched.' : 'Write it as you would for your own database. Nothing is saved, and your database is not touched.'} /></div>
       {empty && <p className="push" role="alert"><strong>There is no SQL to test yet.</strong> Paste a change first.</p>}
-      <div className="push"><Actions><Button busy={waiting} onClick={test}>{waiting ? 'Testing' : 'Test this change'}</Button>{waiting && <TextButton onClick={stop}>Stop</TextButton>}</Actions></div></div>
+      <div className="push"><Actions><Button busy={waiting} onClick={test}>{waiting ? 'Testing' : 'Test this change'}</Button>{waiting && <SmallButton onClick={stop}>Stop</SmallButton>}</Actions></div></div>
     <div ref={out} className="out-place" role="status">
       {blocked ? <ErrorPanel trouble={blocked}><Button onClick={onRetry}>Try again</Button></ErrorPanel>
         : waiting ? <Card className="out">{auto ?? own ? <Countdown auto={(auto ?? own)!} /> : <Busy live={false}>{base ? 'Trying to get in without this change, then with it' : `Getting ${title} ready`}</Busy>}</Card>

@@ -1,10 +1,9 @@
 'use client'
-import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect } from 'react'
 import type { PostgresReport } from '@samelocks/engine'
 import { Boundary } from '@/components/Boundary'
-import { LinkButton } from '@/components/Button'
+import { LinkButton, NavLink } from '@/components/Button'
 import { LinkRow, LinkRows } from '@/components/Section'
 import { Shell } from '@/components/Shell'
 import { useStepFocus, useTitle } from '@/lib/hooks'
@@ -39,7 +38,7 @@ export function ChangePage() {
   // A sample has no history of its own, so the only thing to do with one is to try a change.
   useEffect(() => { if (sample && !trying) router.replace(changeUrl({ source: place!.source, trying: true })) }, [sample, trying])
   const pick = (picked: File[]) => { if (!picked.length) return; checkFiles(picked); if (!files || trying || place) router.push('/change?files=1') }
-  return <Shell here={place && tryIt ? titleOf(place.source) : 'After the move'} {...(!tryIt ? { nav: <Link href="/#own">Check another<span className="xs">&nbsp;app</span></Link> } : { nav: place && !(move && !sample) ? <Link href={checkUrl({ source: place.source, options: place.options, view: 'result' })}>Back to the result</Link> : <Link href={place ? changeUrl({ source: place.source }) : '/change?files=1'}>Back to what changed</Link> })}><Boundary>
+  return <Shell here={place && tryIt ? titleOf(place.source) : 'After the move'} {...(!tryIt ? { nav: <NavLink href="/#own">Check another<span className="xs">&nbsp;app</span></NavLink> } : { nav: place && !(move && !sample) ? <NavLink href={checkUrl({ source: place.source, options: place.options, view: 'result' })}>Back to the result</NavLink> : <NavLink href={place ? changeUrl({ source: place.source }) : '/change?files=1'}>Back to what changed</NavLink> })}><Boundary>
     {tryIt ? place ? <TryRun key={changeUrl(place)} place={place} /> : <TryChange id="files" title="your app" kind="amplify" base={settled(move)} blocked={stuck(move)} onRetry={() => router.push('/change?files=1')} auto={move?.auto ?? null} example={false} />
       : sample ? <div className="blank-page" />
       : <Moved move={place || files ? move : null} source={place?.source ?? null} lost={files && !move} onRepo={(source) => { if (source.kind === 'repo') checkMoved(source.address, { again: true }); router.push(changeUrl({ source })) }} onFiles={pick} onAgain={() => checkMoved(key, { fresh: true })} onTry={() => router.push(place ? changeUrl({ source: place.source, trying: true }) : '/change?files=1&try=1')} />}

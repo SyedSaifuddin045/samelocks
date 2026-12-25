@@ -1,7 +1,6 @@
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Arrive } from '@/components/Arrive'
-import { OutLink } from '@/components/Button'
+import { OutLink, NavLink } from '@/components/Button'
 import { Shell } from '@/components/Shell'
 import { REPO_PUBLIC, REPO_URL } from '@/lib/links'
 import { pageMeta } from '@/lib/meta'
@@ -12,7 +11,7 @@ const REPOS = [['full', 12, 'passed in full'], ['', 20, 'checked, but not a pass
 
 // Every figure here comes from docs/evidence. Change it there first.
 export default function HowWeKnow() {
-  return <Shell here="How we know" nav={<Link href="/#own">Check an app</Link>}><div className="wrap"><div className="read">
+  return <Shell here="How we know" nav={<NavLink href="/#own">Check an app</NavLink>}><div className="wrap"><div className="read">
     <section><h1>How we know, and what we don’t</h1><p className="lead">The check runs on simulated copies of two databases, in your browser. So the fair question is whether those copies behave like the real thing.</p></section>
     <section><h2>We ran the same attacks on real Amplify</h2><div className="rows">
       <Fact figure="182 of 182">locks matched Amplify’s own local backend, across all three samples. None was looser.</Fact>

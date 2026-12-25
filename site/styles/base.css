@@ -8,12 +8,13 @@ h1 { font: 400 var(--size-statement)/1.02 var(--statement); letter-spacing: -0.0
 h2 { font-weight: 600; font-size: var(--size-30); line-height: 1.15; text-wrap: balance; }
 h3 { font-weight: 600; font-size: var(--size-18); line-height: 1.3; }
 p { max-width: 68ch; text-wrap: pretty; }
-a { color: var(--violet); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { text-decoration-thickness: 2px; }
+/* A link in a sentence is ink with a brass line. Anything that stands by itself is a button. */
+a { color: inherit; text-decoration-color: var(--brass-deep); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+a:hover { text-decoration-color: currentColor; }
 code, .mono { overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.93em; font-weight: 500; }
 strong { font-weight: 700; }
 button, input, select, textarea { letter-spacing: inherit; }
-:focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; border-radius: var(--radius-s); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: var(--radius-s); }
 .band :focus-visible { outline-color: var(--sheet); }
 /* Headings that take focus after a step change are not controls. */
 [tabindex="-1"]:focus-visible { outline: none; }

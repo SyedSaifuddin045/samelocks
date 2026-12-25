@@ -1,10 +1,9 @@
 'use client'
-import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useMemo, useState } from 'react'
 import type { Person } from '@samelocks/engine/types'
 import { Boundary } from '@/components/Boundary'
-import { Actions, Button } from '@/components/Button'
+import { Actions, Button, NavLink } from '@/components/Button'
 import { ErrorDrawing } from '@/components/ErrorPanel'
 import { Probing } from '@/components/Probing'
 import { PermissionChart, type Sides } from '@/components/PermissionChart'
@@ -24,9 +23,9 @@ import { atMinute, some } from '@/lib/words'
 const SIDES: Sides = ['Expected', 'AWS', 'Does not match', 'AWS let someone in'], CHECK = '/check?sample=crewboard'
 const explain = (p: Permission) => (p.verdict === 'same' ? 'AWS did what the browser check said it would.' : p.verdict === 'untested' ? 'AWS gave no clear answer here, so this does not count as a match.' : p.verdict === 'looser' ? 'AWS let them in, and the browser check expected a refusal. Trust AWS over our simulation.' : 'AWS did not do what the browser check expected. Trust AWS over our simulation.')
 
-const HOME = <Link href={`${CHECK}&view=result`}>Crewboard’s result</Link>
+const HOME = <NavLink href={`${CHECK}&view=result`}>Crewboard’s result</NavLink>
 /** Back to the check the person came from, whichever app it was. Opened by itself, there is nothing to go back to. */
-function Back() { const from = readPlace(useSearchParams()); return from ? <Link href={checkUrl({ ...from, view: 'result' })}>Back to the result</Link> : HOME }
+function Back() { const from = readPlace(useSearchParams()); return from ? <NavLink href={checkUrl({ ...from, view: 'result' })}>Back to the result</NavLink> : HOME }
 
 export function LivePage() {
   const { live, attack, reload } = useLive(), { state, problem } = live, last = state?.last ?? null, model = useMemo(() => liveModel(state), [state]), says = model && liveSays(model), [chosen, setPerson] = useState<Person | null>(null), person = chosen ?? (says?.open ? firstPerson(model!) : 'stranger'), [at, setAt] = useState<string | null>(null)

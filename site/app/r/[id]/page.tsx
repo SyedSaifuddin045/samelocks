@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import type { SavedReceipt } from '@samelocks/server'
+import { NavLink } from '@/components/Button'
 import { Shell } from '@/components/Shell'
 import { pageMeta } from '@/lib/meta'
 import { fromCells } from '@/lib/model'
@@ -41,5 +41,5 @@ function Saved({ saved }: { saved: SavedReceipt }) {
 export default async function Page({ params }: Props) {
   const found = await read((await params).id)
   if ('problem' in found && found.problem === 'none') notFound()
-  return <Shell here="Shared result" nav={<Link href="/#own">Check an app</Link>}>{'saved' in found ? <Saved saved={found.saved} /> : <Unread off={found.problem === 'unavailable'} />}</Shell>
+  return <Shell here="Shared result" nav={<NavLink href="/#own">Check an app</NavLink>}>{'saved' in found ? <Saved saved={found.saved} /> : <Unread off={found.problem === 'unavailable'} />}</Shell>
 }

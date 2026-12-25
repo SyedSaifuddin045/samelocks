@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { LoadError } from '@samelocks/engine'
 import { count } from '@/lib/words'
-import { Button, TextButton } from './Button'
+import { Button, SmallButton } from './Button'
 import { CodeBlock } from './CodeBlock'
 import { ErrorDrawing } from './ErrorPanel'
 import { Card, SideSection } from './Section'
@@ -14,7 +14,7 @@ export function LoadErrors({ errors, onAgain, untested = 0, translated = false, 
   return <SideSection title={title} intro={`${untested ? `${untested === 1 ? 'One table or function was' : `${count(untested)[0]!.toUpperCase()}${count(untested).slice(1)} tables, views or functions were`} not tested. ` : ''}${translated ? 'This is in the Amplify version we wrote, not in your app.' : 'Add what is missing to your app and check again.'}`}>
     <Card className="fix"><div className="drawing-row"><ErrorDrawing name="torn" /></div>
       {shown.map((e, i) => <div key={i} className="stack-s"><h3>{e.message}</h3><p className="soft"><code>{e.file}</code>{e.line > 0 && `, line ${e.line}`}</p>{e.statement && <CodeBlock label="The statement">{cut(e.statement)}</CodeBlock>}</div>)}
-      {errors.length > shown.length && <TextButton onClick={() => setAll(true)}>Show {errors.length - shown.length} more</TextButton>}
+      {errors.length > shown.length && <SmallButton onClick={() => setAll(true)}>Show {errors.length - shown.length} more</SmallButton>}
       {onAgain && <div><Button onClick={onAgain}>Check again</Button></div>}</Card>
   </SideSection>
 }

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Exposure } from '@samelocks/engine'
 import { actsOf, type Model } from '@/lib/model'
 import { DOES, LEVEL, TABLE_ACTS, VERB, WHO, list } from '@/lib/words'
-import { TextButton } from './Button'
+import { SmallButton } from './Button'
 import { Lock } from './Lock'
 import { Name } from './Rich'
 import { Tag } from './Tag'
@@ -25,11 +25,11 @@ export function ExposureList({ things, model }: { things: Exposure[]; model: Mod
             <div className={`lks ${acts.length === 1 ? 'solo' : ''}`} aria-hidden="true">{acts.map((a, i) => <span key={a}><small>{VERB[a]}</small><Lock before={got[i]!} /></span>)}</div></div>
         })}</li>
     })}</ul>
-    {things.length > shown.length && <TextButton onClick={() => setAll(true)}>Show {things.length - shown.length} more</TextButton>}
+    {things.length > shown.length && <SmallButton onClick={() => setAll(true)}>Show {things.length - shown.length} more</SmallButton>}
   </div>
 }
 /** The short form, without locks, for use beside a comparison. */
 export function QuietList({ things }: { things: Exposure[] }) {
   const [all, setAll] = useState(false), shown = all ? things : things.slice(0, 12)
-  return <div><ul className="rows quiet">{shown.map((x) => <li key={x.name + x.kind}><h3><Name>{x.name}</Name><span>{LEVEL[x.level]}</span></h3><p>{x.why}</p></li>)}</ul>{things.length > shown.length && <TextButton onClick={() => setAll(true)}>Show {things.length - shown.length} more</TextButton>}</div>
+  return <div><ul className="rows quiet">{shown.map((x) => <li key={x.name + x.kind}><h3><Name>{x.name}</Name><span>{LEVEL[x.level]}</span></h3><p>{x.why}</p></li>)}</ul>{things.length > shown.length && <SmallButton onClick={() => setAll(true)}>Show {things.length - shown.length} more</SmallButton>}</div>
 }

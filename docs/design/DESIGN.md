@@ -45,12 +45,12 @@ Colour carries meaning first. Brass always means "this opens".
 |---|---|---|
 | Nickel | `#DFE6E4` | Page background |
 | Sheet | `#F6F9F8` | Chart, panels, text on enamel |
-| Ink | `#10292D` | Text, primary buttons |
+| Ink | `#10292D` | Text, buttons, links, focus ring on light |
 | Enamel | `#0E4247` | The one deep band that holds the keys |
 | Brass, bright | `#EDBB45` | Keys on enamel, primary button on enamel |
-| Brass, deep | `#A87400` | "Opens" in chart cells on light surfaces. Shapes only, never text. |
+| Brass, deep | `#A87400` | "Opens" in chart cells on light surfaces, and the line under a link in a sentence. Shapes only, never text. |
 | Stop red | `#BE1E1E` | *Looser*, and nothing else |
-| Violet | `#4A3F9F` | *Stricter*, links, focus ring on light |
+| Violet | `#4A3F9F` | *Stricter*, text values in SQL. Never a link or a button |
 | Slate | `#4C6265` | Secondary text, "stays shut" outlines, *Not tested* hatching |
 
 Measured contrast: ink on sheet 14.4, slate on nickel 5.1, violet on nickel 6.6, red on nickel 4.9, sheet on enamel 10.5, bright brass on enamel 6.2, deep brass on nickel 3.2 (enough for shapes, not for text).

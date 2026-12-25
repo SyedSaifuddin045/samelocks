@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import recorded from '@/data/agent.json'
 import { Answers, type AnswerRow } from '@/components/Answers'
 import { Arrive } from '@/components/Arrive'
-import { LinkButton } from '@/components/Button'
+import { LinkButton, NavLink } from '@/components/Button'
 import { CodeBlock, Command, CopyCode } from '@/components/CodeBlock'
 import { KeyTag, type TagNote } from '@/components/KeyTag'
 import { Band, BandHead, Card, LinkRow, LinkRows, Section, SideSection } from '@/components/Section'
@@ -39,7 +38,7 @@ const ANSWERS: AnswerRow[] = [
 const SEND = `curl ${SITE}/api/check \\\n  -H 'content-type: application/json' \\\n  -d '{"files":[{"path":"supabase/migrations/1_init.sql","sql":"create table …"}],"change":"create policy …"}'`
 
 export default function Agents() {
-  return <Shell here="AI agents" nav={<Link href="/#own">Check an app<span className="xs">&nbsp;yourself</span></Link>}>
+  return <Shell here="AI agents" nav={<NavLink href="/#own">Check an app<span className="xs">&nbsp;yourself</span></NavLink>}>
     <Band labelledBy="say">
       <BandHead kind="wide" title="Let your AI agent try the locks first."><p>Agents write database rules fast, and a missing one looks just like a finished one. Hand yours this tag, and it checks who can get in before it changes anything.</p></BandHead>
       <KeyTag notes={NOTES} label="What to ask for" />

@@ -6,7 +6,7 @@ import { connect, readPasted } from '@/lib/connect'
 import { keepDatabase } from '@/lib/session'
 import { checkUrl } from '@/lib/source'
 import { Failed, TROUBLE, type Trouble } from '@/lib/trouble'
-import { Button, TextButton } from './Button'
+import { Button, SmallButton } from './Button'
 import { useCopy, CopyKeys } from './CodeBlock'
 import { Disclosure } from './Disclosure'
 import { ErrorPanel } from './ErrorPanel'
@@ -31,7 +31,7 @@ export function LinkForm({ first = null }: { first?: Trouble | null }) {
       onChange={(e) => { setText(e.target.value); setTrouble(null) }} action={<Button type="submit" data-check busy={busy}>{busy ? 'Reading your database' : 'Check this database'}</Button>}
       error={trouble ? <ErrorPanel look="inline" id="link-error" trouble={trouble}>{trouble.again && <Button line onClick={go}>Try again</Button>}</ErrorPanel> : undefined} errorId="link-error"
       hint="We read how your tables are set up and locked. We do not read the rows in them or change anything. The link is used once and never saved." />
-    <div className="acts"><TextButton onClick={() => setSeen(!seen)}>{seen ? 'Hide the link' : 'Show the link'}</TextButton>{busy && <TextButton onClick={() => { work.current?.abort(); setBusy(false) }}>Cancel</TextButton>}</div>
+    <div className="acts"><SmallButton onClick={() => setSeen(!seen)}>{seen ? 'Hide the link' : 'Show the link'}</SmallButton>{busy && <SmallButton onClick={() => { work.current?.abort(); setBusy(false) }}>Cancel</SmallButton>}</div>
     <div className="more-help"><Disclosure title="Where do I find this link?"><ul className="numbered"><li><strong>Supabase:</strong> open your project, press <strong>Connect</strong> at the top, and copy the “Session pooler” link. Put your database password where it says <code>[YOUR-PASSWORD]</code>.</li><li><strong>Neon, Amazon RDS and others:</strong> look for “Connection string” or “Connection details”. It starts with <code>postgresql://</code>.</li><li><strong>Not comfortable sharing it?</strong> Choose “Copy and paste” above. It needs no password.</li></ul></Disclosure></div>
   </form>
 }

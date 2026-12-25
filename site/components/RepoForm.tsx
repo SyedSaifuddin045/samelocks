@@ -7,7 +7,7 @@ import { choose, readRepo, type Auto } from '@/lib/repo'
 import { keepRepo, wasRead } from '@/lib/session'
 import { NO_OPTIONS, changeUrl, checkUrl, type Source } from '@/lib/source'
 import { Failed, TROUBLE, type Trouble } from '@/lib/trouble'
-import { Button, TextButton } from './Button'
+import { Button, SmallButton } from './Button'
 import { Countdown } from './Countdown'
 import { ErrorPanel } from './ErrorPanel'
 import { Field } from './Field'
@@ -61,6 +61,6 @@ export function RepoForm({ start = '', first = null, action = 'Check this app', 
       action={<Button type="submit" data-check busy={busy}>{busy ? 'Reading your app' : action}</Button>}
       error={trouble ? under : undefined} errorId="repo-error" hint={hint ?? 'The project must be public. We read your code and never run it. If it is private, use one of the other two ways.'} />
     {!trouble && under}
-    {busy && <div className="line-in">{auto && <Countdown auto={auto} />}<TextButton onClick={cancel}>Cancel</TextButton></div>}
+    {busy && <div className="line-in">{auto && <Countdown auto={auto} />}<SmallButton onClick={cancel}>Cancel</SmallButton></div>}
   </form>
 }

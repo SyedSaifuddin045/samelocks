@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { FullReport } from '@samelocks/engine'
 import type { Status } from '@samelocks/engine/types'
 import { STATUS } from '@/lib/words'
-import { TextButton } from './Button'
+import { SmallButton } from './Button'
 import { Disclosure } from './Disclosure'
 import { Card } from './Section'
 
@@ -19,7 +19,7 @@ function Group({ status, rows }: { status: Status; rows: FullReport['checklist']
   const [all, setAll] = useState(false), shown = all ? rows : rows.slice(0, FIRST)
   return <div className="group"><Disclosure open={status === 'needs-you' || status === 'could-not-read'} title={<><svg className="st" viewBox="0 0 20 20" aria-hidden="true">{ICON[status]}</svg>{STATUS[status]} <span className="count">{rows.length}</span></>}>
     {shown.map((r, i) => <div className="feat" key={i}><h4>{r.what}</h4><p>{r.why}</p><span className="mono">{short(r.file)}{r.line ? `:${r.line}` : ''}</span></div>)}
-    {rows.length > shown.length && <TextButton className="more" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</TextButton>}
+    {rows.length > shown.length && <SmallButton className="more" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</SmallButton>}
   </Disclosure></div>
 }
 export const featureCounts = ({ found, counts: c }: { found: number; counts: Record<Status, number> }) => `${found} backend ${found === 1 ? 'feature' : 'features'} found: ${c.carried} carried over, ${c.changed} changed, ${c['needs-you']} ${c['needs-you'] === 1 ? 'needs' : 'need'} you and ${c['could-not-read']} could not be read.`

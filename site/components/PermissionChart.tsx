@@ -4,7 +4,7 @@ import type { Person, Verdict } from '@samelocks/engine/types'
 import { useWidth } from '@/lib/hooks'
 import { actsOf, changesFor, isWay, ordered, worst, type Model, type Permission, type Thing } from '@/lib/model'
 import { SAYS, TABLE_ACTS, VERB, VERDICT, WHO, type Act } from '@/lib/words'
-import { TextButton } from './Button'
+import { SmallButton } from './Button'
 import { Arrive } from './Arrive'
 import { Search, Switch } from './Field'
 import { Lock } from './Lock'
@@ -59,7 +59,7 @@ export function PermissionChart({ model, person, onPerson, onOpen, live = false,
     {width !== false && <div className="chart-d">{live ? table(false) : <Arrive className="wave">{table(false)}</Arrive>}</div>}
     {width !== true && <div className="chart-p"><PeopleTabs before="person" people={model.people} person={who} onChange={onPerson} label="Whose access to show" counts={(p) => changesFor(model, p)}>{table(true)}</PeopleTabs></div>}
     {!rows.length && !live && <p className="chart-none soft" role="status">{q ? (things.some((t) => t.name.toLowerCase().includes(q)) ? 'Nothing with that name changed. Turn off “Changes only” to see it.' : 'No table has that name.') : 'Nothing changed. Every lock is the same.'}</p>}
-    {rows.length > shown.length && <p className="chart-more"><TextButton onClick={() => setAll(true)}>Show {rows.length - shown.length} more</TextButton></p>}
+    {rows.length > shown.length && <p className="chart-more"><SmallButton onClick={() => setAll(true)}>Show {rows.length - shown.length} more</SmallButton></p>}
     <Legend sides={sides} />
   </div>
 }

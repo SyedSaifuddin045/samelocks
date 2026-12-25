@@ -1,7 +1,7 @@
 'use client'
-import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { NavLink } from '@/components/Button'
 import { Boundary } from '@/components/Boundary'
 import { AppForm, type Way } from '@/components/AppForm'
 import { Samples } from '@/components/Samples'
@@ -29,11 +29,11 @@ export function CheckPage() {
   const gone = run?.stage === 'moved'
   useEffect(() => { if (gone && place) router.replace(changeUrl({ source: place.source })) }, [gone])
 
-  if (!place) { const typed = params.get('repo'), read = typed ? readAddress(typed) : null; return <Shell nav={<Link href="/how-we-know">How we know</Link>}><Own start={typed ?? ''} first={read && 'problem' in read ? TROUBLE[read.problem] : null} /></Shell> }
+  if (!place) { const typed = params.get('repo'), read = typed ? readAddress(typed) : null; return <Shell nav={<NavLink href="/how-we-know">How we know</NavLink>}><Own start={typed ?? ''} first={read && 'problem' in read ? TROUBLE[read.problem] : null} /></Shell> }
   // Another part of the same page, so nothing is asked of the server and it works offline too. Next.js follows the address.
   const go = (change: Partial<typeof place>) => history.pushState(null, '', checkUrl({ ...place, ...change })), again = () => void begin(place.source, place.options, { fresh: true }), other = () => router.push('/#own')
   const repoTrouble = run?.stage === 'trouble' && place.source.kind !== 'sample' && !run.files
-  const asks = repoTrouble || step === 'ask', how = <Link href="/how-we-know">How we know</Link>
+  const asks = repoTrouble || step === 'ask', how = <NavLink href="/how-we-know">How we know</NavLink>
   return <Shell {...(asks ? { nav: how } : { here: step === 'today' || step === 'trying' ? TODAY : title })}><Boundary>
     {!run || step === 'none' ? <div className="blank" />
       : repoTrouble ? <Own start={place.source.kind === 'repo' ? place.source.address : ''} first={run.trouble} way={place.source.kind === 'database' ? 'link' : 'github'} />

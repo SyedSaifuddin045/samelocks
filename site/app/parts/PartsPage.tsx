@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import recorded from '@/data/recorded.json'
 import { Broken } from '@/components/Boundary'
-import { Actions, Button, LinkButton, TextButton } from '@/components/Button'
+import { Actions, Button, LinkButton, SmallButton } from '@/components/Button'
 import { Checklist } from '@/components/Checklist'
 import { CodeBlock, Command, CopyCode, CopyKeys } from '@/components/CodeBlock'
 import { Countdown } from '@/components/Countdown'
@@ -47,7 +47,7 @@ export function PartsPage() {
   const [person, setPerson] = useState<Person>('stranger'), [on, setOn] = useState(true), [find, setFind] = useState(''), [tab, setTab] = useState('one'), [dialog, setDialog] = useState<'modal' | 'drawer' | null>(null), [at, setAt] = useState<string | null>(null), [sql, setSql] = useState('select 1;'), chart = useChartTools(model), alive = useAlive()
   return <Shell here="Parts">
     <Ask title="Every part, in every state" lead="For development only. It is not in the production build."><></></Ask>
-    <Part name="Button"><Actions><Button>Button</Button><Button line>Line</Button><Button busy>Busy</Button><Button disabled>Disabled</Button><LinkButton href="/">LinkButton</LinkButton><TextButton>TextButton</TextButton></Actions></Part>
+    <Part name="Button"><Actions><Button>Button</Button><Button line>Line</Button><Button busy>Busy</Button><Button disabled>Disabled</Button><LinkButton href="/">LinkButton</LinkButton><SmallButton>SmallButton</SmallButton></Actions></Part>
     <Part name="Field"><Field label="Field" hint="A hint." action={<Button>Go</Button>} /><Field label="Field with an error" defaultValue="nonsense" errorId="pe" error={<ErrorPanel id="pe" look="inline" trouble={TROUBLE['not-an-address']} />} /><Select label="Select" action={<Button>Check again</Button>}><option>I don’t know</option></Select><Switch label="Switch" checked={on} onChange={setOn} /><Search label="Search" value={find} onChange={setFind} /><div><FileButton onFiles={() => {}}>FileButton</FileButton></div><SqlEditor label="SqlEditor" value={sql} onChange={setSql} hint="A plain text box until the editor has loaded." /></Part>
     <Part name="RepoForm"><RepoForm /></Part>
     <Part name="Tabs"><Tabs look="pick" label="Files" value={tab} onChange={setTab} items={[{ value: 'one', label: 'one.sql' }, { value: 'two', label: 'two.sql' }]}><p>{tab}</p></Tabs></Part>
