@@ -12,6 +12,8 @@ SameLocks translates that backend for Amplify. Then it attacks the original and 
 
 **Live: https://samelocks.amplify.app.** No login or AWS account is needed. The site runs on the free Amplify plan, and the Crewboard sample is deployed on real AWS for the live check. No outside developer has tried it yet: see the [guide for testers](docs/TESTING.md).
 
+**Demo video: https://youtu.be/wUSrCGJIu98** (2 min 35 s)
+
 ## How it works
 
 1. **Read.** Find the tables, access rules, logins and other backend features in the app's code.
