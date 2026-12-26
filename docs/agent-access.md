@@ -33,7 +33,7 @@ At most, checks and repos use about 1.7 of the 5 hours each month. The rest is f
 
 The limits for each visitor (6 a minute, 30 an hour) go by the address they send, which can be faked. They keep honest visitors from getting in each other's way. The daily budget is the real limit.
 
-There is no login. It would slow agents down, the competition needs an app that works without one, and the budget holds with or without it.
+There is no login. It would slow agents down, the app is meant to work without one, and the budget holds with or without it.
 
 ## Privacy
 

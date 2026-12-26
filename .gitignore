@@ -8,3 +8,6 @@ amplify.local.json
 *.log
 .DS_Store
 site/generated/
+
+# Notes that stay on this computer
+/private/

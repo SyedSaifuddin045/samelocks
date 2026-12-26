@@ -1,6 +1,6 @@
 # 08: The five changes the design needs
 
-Run on 2026-12-23. The changes are listed in `docs/CODE-CHANGES.md`. Nothing was deployed and nothing was spent.
+Run on 2026-12-23. Nothing was deployed and nothing was spent.
 
 ## Against Amplify's local backend
 

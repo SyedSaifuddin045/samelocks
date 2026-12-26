@@ -1,12 +1,12 @@
 # SameLocks: design document
 
-Written 2026-12-23. To produce the mockups, use [GUI-PROMPT.md](GUI-PROMPT.md). It contains everything the design agent needs; this file explains the decisions and is the reference for building the site afterwards.
+Written 2026-12-23. It explains the design decisions, and is the reference for building the site.
 
 ## 1. What the design has to do
 
 **Person:** Dana, a freelance developer moving a client's app to AWS. Dana's fear: "If I get one access rule wrong, customers see each other's data, and I find out from them."
 
-**Second audience:** hackathon judges, who may give it a minute, may open it on a phone, and may never paste their own repo.
+**Second audience:** people who are only looking. They may give it a minute, may open it on a phone, and may never paste their own repo.
 
 **The page's one job:** show, within a minute and without a login, whether anyone gained access during the move, and make the answer believable.
 
@@ -117,7 +117,7 @@ Each cell is a small lock face, split down the keyhole: **left is the original, 
 
 ## 8. Features and where they live
 
-The app covers three moments: before, during and after the move. Items marked † were added by [CODE-CHANGES.md](../CODE-CHANGES.md), which sets the exact data each screen receives. They are all built. Read "What ended up different" there before coding.
+The app covers three moments: before, during and after the move. Items marked † were added later. They are all built.
 
 | Feature in the code | Screen |
 |---|---|
@@ -152,7 +152,6 @@ The app covers three moments: before, during and after the move. Items marked �
 - Say near the result that this ran on simulated copies in the browser, and link to how well that matched real Amplify.
 - A saved result is what the visitor's browser reported. The shared page says so and offers to run it again.
 - Say that Crewboard's open table was planted.
-- **Video:** the plan notes that third-party names may not appear in the video. The Crewboard path therefore avoids Supabase, Lovable and GitHub names and logos in headlines and controls. They can still appear in file paths, scanned names and the repo field, so frame those shots with care.
 
 ## 10. States
 
@@ -192,7 +191,7 @@ Everything else is a 120 to 180 ms state change. With reduced motion, the finish
 - The chart is a real table. Every plate is a button with a full label, such as "Stranger, read invoices. Original: opens. Amplify: stays shut. Stricter."
 - Visible focus, touch targets of at least 44px, text contrast of at least 4.5, and shapes of at least 3.
 - Progress is announced in batches, not once per cell.
-- Key results also exist as plain HTML text, because a judge's tool may not run the engine.
+- Key results also exist as plain HTML text, because some tools that read the page cannot run the engine.
 
 ### Which screen a repo leads to
 

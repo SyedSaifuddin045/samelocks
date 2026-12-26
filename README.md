@@ -121,9 +121,7 @@ The browser databases are a simulation of Supabase and Amplify. They matched Amp
 | [`packages/server`](packages/server) | Reads public repos, saves results and runs the live check |
 | [`samples`](samples) | Three sample apps, written by hand for this project |
 | [`site`](site) | The website, its tests and its database: see its [README](site/README.md) |
-| [`docs`](docs) | [Project brief](docs/BRIEF.md), [plan](docs/MASTER-PLAN.md) and [test evidence](docs/evidence) |
-
-`docs/spec.md` and `docs/superpowers` describe an earlier version of the idea, kept as history.
+| [`docs`](docs) | [Test evidence](docs/evidence), [design](docs/design/DESIGN.md), [how access is checked](docs/access-checks.md) and [access for AI agents](docs/agent-access.md) |
 
 ## Built with the Amplify skill
 
