@@ -33,7 +33,7 @@ The first run was 53 of 54 for the Postgres app: permission to use a sequence wa
 
 ## On AWS
 
-24 December 2026, commit `47b1da4`, first on the preview and then on the live site, with the same results:
+24 December 2026, commit `319c4b1`, first on the preview and then on the live site, with the same results:
 
 - Private addresses, unknown hosts and other kinds of database are refused with the right message.
 - A pasted answer from a real Postgres 16 server gives "Anyone can change your invoices."

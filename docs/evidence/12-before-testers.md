@@ -1,6 +1,6 @@
 # 12. Full test before the first testers
 
-24 December 2026. The live site (commit `2f0f5a4`) was tested end to end and reviewed for design and frontend. The faults found were then fixed and tested on a laptop. The fixes, commit `92f8c43`, were deployed to the preview, tested there, and published the same day.
+24 December 2026. The live site (commit `48892ad`) was tested end to end and reviewed for design and frontend. The faults found were then fixed and tested on a laptop. The fixes, commit `ff3c27a`, were deployed to the preview, tested there, and published the same day.
 
 ## Tested on the live site
 
