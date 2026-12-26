@@ -46,9 +46,9 @@ Use test accounts that exist for this only. The live check needs a deployed Crew
 
 ## Links to the repo, and reporting a problem
 
-Two settings decide these, and by default the site shows neither, so no link leads nowhere.
+Two settings decide these, so no link leads nowhere.
 
-- `REPO_PUBLIC` in `lib/links.ts` says whether people can open the repo on GitHub. Set it to `true` after the repo is made public. Then the site links to the source code and the test records.
+- `REPO_PUBLIC` in `lib/links.ts` says whether people can open the repo on GitHub. It is `true`, so the site links to the source code and the test records. Set it to `false` if the repo is ever made private.
 - `FEEDBACK_URL` is where "Report a problem" in the footer and beside errors, and "Report this" beside a wrong translation, lead. Without it they open a new issue on GitHub if the repo is public, and are not shown if it is private. Any other kind of address is ignored, and the build says so.
 
 Nothing about the visitor's app is added to the link: no repo name, SQL or result. Build again after you change either one.

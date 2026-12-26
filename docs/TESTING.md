@@ -28,7 +28,7 @@ Please do the first task before you read anything else here. Say what you expect
 
 ## What to send back
 
-Send your notes straight to the person who gave you this guide. The site has no report button, and the source code is not public yet.
+Send your notes straight to the person who gave you this guide. If you are happy for anyone to read them, you can [open an issue on GitHub](https://github.com/SyedSaifuddin045/samelocks/issues/new) instead.
 
 - What you did, what you expected and what happened
 - The address in the address bar, and a screenshot

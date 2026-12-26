@@ -1,3 +1,4 @@
+import { REPO_URL } from '../lib/links'
 import { expect, test, type Page } from '@playwright/test'
 import { ADDRESS, REPOS, moved, refuse, serve } from './repos'
 
@@ -44,8 +45,8 @@ test.describe('not a pass', () => {
     await expect(page.locator('.band')).toContainText('an ordinary user can make themselves an admin'); await expect(page.locator('.band').getByRole('tab', { name: /Another user/ })).toHaveAttribute('aria-selected', 'true')
     await expect(h1(page)).toHaveText('Someone can now make themselves an admin.'); await expect(page.locator('.band.stopped')).toBeVisible(); await expect(page.getByRole('heading', { name: 'Do not use this version' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Take it' })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'What changed in the SQL' })).toHaveCount(0); await never(page)
-    // The repo is private and no other place to report is set, so there is no link that leads nowhere.
-    await expect(page.getByRole('link', { name: 'Report this' })).toHaveCount(0); await expect(page.locator('main')).not.toContainText('Reporting this'); await expect(page.locator('a[href*="github.com"]')).toHaveCount(0)
+    // The link carries nothing about the app that was checked.
+    await expect(page.getByRole('link', { name: 'Report this' })).toHaveAttribute('href', `${REPO_URL}/issues/new`); await expect(page.locator('main')).toContainText('Reporting this helps us fix it.'); await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', REPO_URL)
   })
   test('some SQL does not load', async ({ page }) => {
     await serve(page, REPOS.partly); await page.goto('/check?repo=someone/their-app'); await page.getByRole('button', { name: 'See every detail' }).click()

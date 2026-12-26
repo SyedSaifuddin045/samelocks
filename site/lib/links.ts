@@ -1,8 +1,5 @@
-/**
- * The repo on GitHub is private. Turn this on after it is made public, and not before:
- * until then, every link to it opens a page that says there is nothing there.
- */
-export const REPO_PUBLIC: boolean = false
+/** People can open the repo on GitHub. Turn this off if it is ever made private again, or every link to it opens a page that says there is nothing there. */
+export const REPO_PUBLIC: boolean = true
 export const REPO_URL = 'https://github.com/SyedSaifuddin045/samelocks'
 
 /** Where people report a problem. Only a web page or an email address will do. Without one, GitHub is used if people can open it, and else there is no link. */
